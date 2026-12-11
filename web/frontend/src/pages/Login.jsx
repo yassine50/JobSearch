@@ -799,9 +799,9 @@ export default function Login() {
                 streaming={guestStreaming}
                 searchMeta={guestMeta}
                 onSearch={handleGuestBoardSearch}
-                onSaveJob={() => setAuthGateReason('Create a Free Account to Save Jobs to Your Kanban Board')}
-                onTailorJob={() => setAuthGateReason('Create a Free Account to Tailor Your CV to 100% ATS Match')}
-                onOpenDetail={() => setAuthGateReason('Create a Free Account to View Detailed 6-Factor Breakdown')}
+                onSaveJob={() => setAuthGateReason('Unlock Full Search Results & Save Jobs with CVtoMatch Pro')}
+                onTailorJob={() => setAuthGateReason('Unlock AI ATS Resume Tailoring with CVtoMatch Pro')}
+                onOpenDetail={() => setAuthGateReason('Unlock Recruiter Contacts & 6-Factor Breakdown with CVtoMatch Pro')}
                 isJobApplied={() => false}
                 isJobSaved={() => false}
                 onJobApplied={() => {}}
@@ -815,7 +815,7 @@ export default function Login() {
             ) : (
               <LinkedInPostHunter
                 cvUploaded={false}
-                onTailor={() => setAuthGateReason('Create a Free Account to Tailor Your CV to 100% ATS Match')}
+                onTailor={() => setAuthGateReason('Unlock Recruiter Names, Emails & AI Tailoring with CVtoMatch Pro')}
               />
             )}
           </div>

@@ -154,6 +154,41 @@ export default function Billing() {
   const [verifying, setVerifying] = useState(false)
   const [lastChecked, setLastChecked] = useState(null)
   const [checkoutSuccess] = useState(() => searchParams.get('checkout') === 'success')
+  const [guestPreview] = useState(() => {
+    try {
+      const board = JSON.parse(sessionStorage.getItem('guest_board_jobs') || '[]')
+      const posts = JSON.parse(sessionStorage.getItem('guest_linkedin_posts') || '[]')
+      return {
+        board: Array.isArray(board) ? board : [],
+        posts: Array.isArray(posts) ? posts : [],
+      }
+    } catch {
+      return { board: [], posts: [] }
+    }
+  })
+  const totalPreviewCount = guestPreview.board.length + guestPreview.posts.length
+  const previewRows = [
+    ...guestPreview.posts.slice(0, 4).map((p, idx) => ({
+      id: `post-${idx}`,
+      type: 'Recruiter Post',
+      title: p.role_title || p.title || 'Hiring Software Engineer',
+      company: p.company || 'Confidential Hiring Team',
+      contact: p.author_name || 'Talent Acquisition Lead',
+      email: (Array.isArray(p.recruiter_emails) && p.recruiter_emails[0]) || 'recruiter@company.com',
+      location: p.location || 'Remote',
+      score: p.role_fit_score || p.match_score || 88,
+    })),
+    ...guestPreview.board.slice(0, Math.max(0, 5 - Math.min(4, guestPreview.posts.length))).map((j, idx) => ({
+      id: `job-${idx}`,
+      type: 'Job Match',
+      title: j.title || 'Open Role',
+      company: j.company || 'Hiring Company',
+      contact: 'Direct Apply Link',
+      email: 'verified-apply-url',
+      location: j.location || 'Remote / Hybrid',
+      score: j.match_score || 82,
+    })),
+  ]
 
   const refreshStatus = useCallback(async (runVerify = false) => {
     if (!isAuth) return
@@ -304,7 +339,7 @@ export default function Billing() {
         <div className="text-center max-w-3xl mx-auto mb-8">
           <h1 className={`text-3xl sm:text-5xl font-black tracking-tight leading-tight ${headingTxt}`}>
             Land More Interviews{' '}
-            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+            <span className={isLight ? 'text-blue-600' : 'text-blue-400'}>
               5x Faster with AI
             </span>
           </h1>
@@ -458,8 +493,84 @@ export default function Billing() {
         </div>
       )}
 
+      {/* Blurred Search Results Unlock Preview (shown if user searched before paying) */}
+      {!isPro && totalPreviewCount > 0 && (
+        <div className={`mb-8 rounded-3xl border overflow-hidden relative ${cardBg}`}>
+          {/* Top Bar */}
+          <div className={`px-5 sm:px-6 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+            isLight ? 'bg-slate-50 border-slate-200' : 'bg-slate-950/60 border-white/10'
+          }`}>
+            <div className="flex items-center gap-2.5">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isLight ? 'bg-blue-100 text-blue-600' : 'bg-blue-500/20 text-blue-300'
+              }`}>
+                <Lock size={16} />
+              </div>
+              <div>
+                <div className={`text-sm font-black ${headingTxt}`}>
+                  {totalPreviewCount} Matching Result{totalPreviewCount === 1 ? '' : 's'} Ready to Unlock
+                </div>
+                <div className={`text-xs ${mutedTxt}`}>
+                  Names, companies, recruiter emails &amp; apply links are blurred until you activate Pro
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => document.getElementById('pricing-cards')?.scrollIntoView({ behavior: 'smooth' })}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold transition cursor-pointer shrink-0"
+            >
+              <Zap size={13} />
+              Unlock All {totalPreviewCount} Results
+            </button>
+          </div>
+
+          {/* Blurred Rows */}
+          <div className="relative p-4 sm:p-5 space-y-2.5">
+            {previewRows.map((row) => (
+              <div
+                key={row.id}
+                className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border ${subBoxBg}`}
+              >
+                <div className="min-w-0 flex-1 select-none pointer-events-none" style={{ filter: 'blur(6px)' }}>
+                  <div className={`text-sm font-extrabold truncate ${headingTxt}`}>
+                    {row.title}
+                  </div>
+                  <div className={`text-xs mt-0.5 truncate ${mutedTxt}`}>
+                    {row.company} · {row.contact} · {row.email}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                    isLight ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-white/5 text-slate-300 border-white/10'
+                  }`}>
+                    {row.type}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                    isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  }`}>
+                    {row.score}% Match
+                  </span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                    isLight ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}>
+                    <Lock size={10} />
+                    Locked
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            {totalPreviewCount > previewRows.length && (
+              <div className={`text-center text-xs font-bold pt-2 ${mutedTxt}`}>
+                + {totalPreviewCount - previewRows.length} more hidden matches waiting for you below
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Pricing Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div id="pricing-cards" className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {plans.map((plan) => {
           const isYearly = plan.key === 'yearly'
           const isCurrentPlan = isPro && activePlanKey === plan.key
