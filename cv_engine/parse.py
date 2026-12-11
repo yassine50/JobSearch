@@ -1175,6 +1175,10 @@ def parse_education(lines: List[Line], lang: str) -> List[Entry]:
                         cur.stack.extend(t for t in techs if t not in cur.stack)
                     else:
                         cur.bullets.append(_join_hyphenated(seg))
+        if cur is not None and l.links:
+            for u in l.links:
+                if u and not u.lower().startswith(("mailto:", "tel:")) and u not in cur.links:
+                    cur.links.append(u)
     finish()
     return entries
 

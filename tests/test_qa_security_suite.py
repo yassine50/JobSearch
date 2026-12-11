@@ -90,9 +90,10 @@ class TestQASecuritySuite(unittest.TestCase):
     # -----------------------------------------------------------------------
 
     def test_sec03_bug03_blacklist_isolation_and_non_destructive_tracker_get(self):
-        """Verify manual blacklist entries are scoped to created_by_user_id and GET /api/tracker is read-only."""
+        """Verify manual blacklist entries are scoped to user_id and GET /api/tracker is read-only."""
         bounce_src = _read_source("web/backend/bounce_cleaner.py")
-        self.assertIn("created_by_user_id", bounce_src)
+        self.assertIn("models.EmailBlacklist.user_id", bounce_src)
+        self.assertIn("created_by != user_id", bounce_src)
         self.assertIn("manual", bounce_src)
 
         tracker_src = _read_source("web/backend/routers/tracker.py")
@@ -238,6 +239,18 @@ class TestQASecuritySuite(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         emails = [e["email"] if isinstance(e, dict) else e for e in merged[0].get("emails", [])]
         self.assertIn("hr@acme.com", emails)
+
+    def test_api_health_and_auth_gates(self):
+        """Verify FastAPI app boots cleanly and protects private endpoints."""
+        from fastapi.testclient import TestClient
+        from web.backend.main import app
+
+        client = TestClient(app)
+        self.assertEqual(client.get("/health").status_code, 200)
+        self.assertEqual(client.get("/api/health").status_code, 200)
+        self.assertEqual(client.get("/api/tracker").status_code, 401)
+        self.assertEqual(client.get("/api/auth/me").status_code, 401)
+        self.assertEqual(client.get("/api/email/blacklist").status_code, 401)
 
 
 if __name__ == "__main__":

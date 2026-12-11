@@ -416,40 +416,34 @@ def sync_gmail_bounces(db: Session, user_id: int, delete_from_gmail: bool = True
 
     try:
         mail.select('INBOX')
-        search_queries = [
-            '(FROM "mailer-daemon")',
-            '(FROM "postmaster")',
-            '(SUBJECT "Address not found")',
-            '(SUBJECT "bloqu")',
-            '(SUBJECT "Delivery Status Notification")',
-            '(SUBJECT "Undeliverable")',
-            '(SUBJECT "Delivery Status")',
-            '(SUBJECT "Delivery Failure")',
-            '(SUBJECT "Failure Notice")',
-            '(SUBJECT "Undelivered")',
-            '(SUBJECT "Returned mail")',
-            '(SUBJECT "distribu")',
-            '(TEXT "Address not found")',
-            '(TEXT "bloqu")',
-            '(TEXT "wasn\'t delivered to")',
-            '(TEXT "couldn\'t be found")',
-            '(TEXT "Recipient address rejected")',
-            '(TEXT "550 5.4.1")',
-            '(TEXT "550 5.1.1")',
-            '(TEXT "tide-forecast.com")',
-            '(TEXT "rib-software.es")',
-            '(TEXT "distribution")',
-        ]
-
         all_ids = set()
-        for q in search_queries:
-            try:
-                q_safe = q.encode('ascii', errors='ignore').decode('ascii')
-                status, data = mail.search(None, q_safe)
-                if status == 'OK' and data and data[0]:
+        # Fast-path: 1 combined Gmail X-GM-RAW query instead of 22 sequential IMAP searches
+        gm_raw_ok = False
+        try:
+            gm_query = (
+                'newer_than:30d (from:mailer-daemon OR from:postmaster '
+                'OR subject:"Delivery Status" OR subject:"Undeliverable" '
+                'OR subject:"Address not found" OR subject:"Failure Notice" '
+                'OR subject:"Returned mail" OR subject:"Undelivered" '
+                'OR "550 5.1.1" OR "550 5.4.1" OR "Recipient address rejected" '
+                'OR "wasn\'t delivered to" OR "couldn\'t be found")'
+            )
+            status, data = mail.search(None, 'X-GM-RAW', f'"{gm_query}"')
+            if status == 'OK':
+                gm_raw_ok = True
+                if data and data[0]:
                     all_ids.update(data[0].split())
-            except Exception as se:
-                print(f"[BounceCleaner] Search query {q} failed: {se}")
+        except Exception as se:
+            print(f"[BounceCleaner] X-GM-RAW search fallback: {se}")
+
+        if not gm_raw_ok:
+            for q in ['(FROM "mailer-daemon")', '(FROM "postmaster")', '(SUBJECT "Undeliverable")', '(SUBJECT "Delivery Status")']:
+                try:
+                    status, data = mail.search(None, q)
+                    if status == 'OK' and data and data[0]:
+                        all_ids.update(data[0].split())
+                except Exception as se:
+                    print(f"[BounceCleaner] Search query {q} failed: {se}")
 
         extracted_bounces = []
         gmail_del_ids = []
@@ -503,25 +497,56 @@ def sync_gmail_bounces(db: Session, user_id: int, delete_from_gmail: bool = True
                             gmail_del_ids.append(mid)
                 except Exception as fe:
                     print(f"[BounceCleaner] Fetch error for msg {mid}: {fe}")
+        else:
+            scanned_count = 0
 
+        # 3. Perform all IMAP cleanup (INBOX & Sent) BEFORE opening SQLite write transactions
+        all_blacklisted_emails = {b["target_email"] for b in extracted_bounces if b.get("target_email")}
+        deleted_gmail_count = 0
+        if delete_from_gmail and gmail_del_ids:
+            deleted_gmail_count = move_to_trash_and_expunge(mail, gmail_del_ids, trash_folder)
+            print(f"[BounceCleaner] Purged {deleted_gmail_count} bounce notification(s) from INBOX (la réception).")
+
+        deleted_sent_count = 0
+        if delete_from_gmail and all_blacklisted_emails:
+            deleted_sent_count = purge_sent_bounced_messages(mail, all_blacklisted_emails, trash_folder)
+            if trash_folder:
+                try:
+                    st, _ = mail.select(f'"{trash_folder}"')
+                    if st == 'OK':
+                        mail.expunge()
+                except Exception:
+                    pass
+
+        try:
+            mail.logout()
+        except Exception:
+            pass
+
+        # 4. Now persist all blacklist & tracker updates in a single fast SQLite transaction
+        try:
+            seen_targets = set()
             for b in extracted_bounces:
-                target = b["target_email"]
+                target = (b.get("target_email") or "").strip().lower()
+                if not target or target in seen_targets:
+                    continue
+                seen_targets.add(target)
                 reason = b["reason"]
-                # Global platform-wide deduplication: check across all users
-                existing = db.query(models.EmailBlacklist).filter(
-                    models.EmailBlacklist.email == target
-                ).first()
-
-                if not existing:
-                    bl_entry = models.EmailBlacklist(
-                        user_id=user_id,
-                        email=target,
-                        reason=reason,
-                        source="gmail_bounce",
-                        created_at=datetime.utcnow()
-                    )
-                    db.add(bl_entry)
-                    blacklisted_added += 1
+                if target not in full_blacklist:
+                    existing = db.query(models.EmailBlacklist).filter(
+                        models.EmailBlacklist.email == target
+                    ).first()
+                    if not existing:
+                        bl_entry = models.EmailBlacklist(
+                            user_id=user_id,
+                            email=target,
+                            reason=reason,
+                            source="gmail_bounce",
+                            created_at=datetime.utcnow()
+                        )
+                        db.add(bl_entry)
+                        full_blacklist.add(target)
+                        blacklisted_added += 1
 
                 details.append({
                     "email": target,
@@ -529,90 +554,65 @@ def sync_gmail_bounces(db: Session, user_id: int, delete_from_gmail: bool = True
                     "subject": b["subject"]
                 })
 
-            db.commit()
-        else:
-            scanned_count = 0
+            destructive_blacklist = destructive_blacklist.union(all_blacklisted_emails)
 
-        # 2. Keep track of all sent emails and safely purge dead applications from Tracker
-        all_blacklisted_emails = {b["target_email"] for b in extracted_bounces}
-        full_blacklist = full_blacklist.union(all_blacklisted_emails)
-        destructive_blacklist = destructive_blacklist.union(all_blacklisted_emails)
-
-        # Mark only THIS user's OUTBOUND sent emails to dead addresses as 'bounced' (NEVER mark recruiter_reply as bounced)
-        db.query(models.EmailLog).filter(
-            models.EmailLog.user_id == user_id,
-            models.EmailLog.to_email.in_(list(destructive_blacklist)),
-            models.EmailLog.template_type != "recruiter_reply"
-        ).update({"status": "bounced"}, synchronize_session=False)
-
-        # Collect application IDs where ALL outbound emails bounced (and no valid recruiter reply exists)
-        from .utils import extract_emails
-        linked_log_app_ids = {
-            r[0] for r in db.query(models.EmailLog.application_id).filter(
-                models.EmailLog.user_id == user_id,
-                models.EmailLog.application_id.isnot(None),
-                models.EmailLog.to_email.in_(list(destructive_blacklist)),
-                models.EmailLog.template_type != "recruiter_reply"
-            ).all() if r[0]
-        }
-
-        apps_with_replies = {
-            r[0] for r in db.query(models.EmailLog.application_id).filter(
-                models.EmailLog.application_id.isnot(None),
-                models.EmailLog.template_type == "recruiter_reply"
-            ).all() if r[0]
-        }
-
-        # Find applications whose exact recipient email is blacklisted (never fuzzy domain/company substring!)
-        user_apps = db.query(models.Application).filter(models.Application.user_id == user_id).all()
-        for app in user_apps:
-            if app.id in apps_with_replies or "📥 Recruiter Reply:" in (app.notes or ""):
-                continue
-            notes_emails = set(extract_emails(app.notes or ""))
-            is_dead = (app.id in linked_log_app_ids) or bool(notes_emails and notes_emails.issubset(destructive_blacklist))
-            if is_dead:
+            if destructive_blacklist:
+                # Mark only THIS user's non-bounced OUTBOUND emails to dead addresses as 'bounced'
                 db.query(models.EmailLog).filter(
-                    models.EmailLog.application_id == app.id,
-                    models.EmailLog.template_type != "recruiter_reply"
-                ).update(
-                    {"application_id": None, "status": "bounced"},
-                    synchronize_session=False
-                )
-                db.delete(app)
-                tracker_purged_count += 1
+                    models.EmailLog.user_id == user_id,
+                    models.EmailLog.to_email.in_(list(destructive_blacklist)),
+                    models.EmailLog.template_type != "recruiter_reply",
+                    models.EmailLog.status != "bounced",
+                ).update({"status": "bounced"}, synchronize_session=False)
 
-        db.commit()
+                from .utils import extract_emails
+                linked_log_app_ids = {
+                    r[0] for r in db.query(models.EmailLog.application_id).filter(
+                        models.EmailLog.user_id == user_id,
+                        models.EmailLog.application_id.isnot(None),
+                        models.EmailLog.to_email.in_(list(destructive_blacklist)),
+                        models.EmailLog.template_type != "recruiter_reply"
+                    ).all() if r[0]
+                }
+
+                apps_with_replies = {
+                    r[0] for r in db.query(models.EmailLog.application_id).filter(
+                        models.EmailLog.application_id.isnot(None),
+                        models.EmailLog.template_type == "recruiter_reply"
+                    ).all() if r[0]
+                }
+
+                user_apps = db.query(models.Application).filter(models.Application.user_id == user_id).all()
+                for app in user_apps:
+                    if app.id in apps_with_replies or "📥 Recruiter Reply:" in (app.notes or ""):
+                        continue
+                    notes_emails = set(extract_emails(app.notes or ""))
+                    is_dead = (app.id in linked_log_app_ids) or bool(notes_emails and notes_emails.issubset(destructive_blacklist))
+                    if is_dead:
+                        db.query(models.EmailLog).filter(
+                            models.EmailLog.application_id == app.id,
+                            models.EmailLog.template_type != "recruiter_reply"
+                        ).update(
+                            {"application_id": None, "status": "bounced"},
+                            synchronize_session=False
+                        )
+                        db.delete(app)
+                        tracker_purged_count += 1
+
+            db.commit()
+        except Exception as db_err:
+            db.rollback()
+            print(f"[BounceCleaner] DB commit error (rolled back): {db_err}")
 
         # Reload hunter blacklist cache for immediate global immunity
-        try:
-            import recruiter_hunter
-            recruiter_hunter.load_blacklisted_emails(force_reload=True)
-        except Exception:
-            pass
-
-        # 3. Batch delete bounce notifications from INBOX (la réception)
-        deleted_gmail_count = 0
-        if delete_from_gmail and gmail_del_ids:
-            deleted_gmail_count = move_to_trash_and_expunge(mail, gmail_del_ids, trash_folder)
-            print(f"[BounceCleaner] Purged {deleted_gmail_count} bounce notification(s) from INBOX (la réception).")
-
-        # 4. Remove sent messages to blocked/dead addresses from Gmail Sent mailbox (la boîte mail envoyée)
-        deleted_sent_count = 0
-        if delete_from_gmail:
-            deleted_sent_count = purge_sent_bounced_messages(mail, destructive_blacklist, trash_folder)
-
-        # 5. Expunge Trash folder to permanently wipe deleted messages forever
-        if trash_folder:
+        if blacklisted_added > 0:
             try:
-                st, _ = mail.select(f'"{trash_folder}"')
-                if st == 'OK':
-                    mail.expunge()
+                import recruiter_hunter
+                recruiter_hunter.load_blacklisted_emails(force_reload=True)
             except Exception:
                 pass
 
         total_blacklisted = db.query(models.EmailBlacklist).count()
-
-        mail.logout()
 
         return {
             "scanned_messages": scanned_count,
@@ -625,6 +625,10 @@ def sync_gmail_bounces(db: Session, user_id: int, delete_from_gmail: bool = True
             "details": details[:50]
         }
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         try:
             mail.logout()
         except Exception:

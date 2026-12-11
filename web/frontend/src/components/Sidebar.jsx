@@ -198,6 +198,75 @@ function NavContent({ onClose, collapsed = false, onToggleCollapse }) {
             </div>
           )}
         </a>
+        {!collapsed && (
+          <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+            <div className="flex items-center gap-1">
+              <a
+                href="https://www.instagram.com/cvtomatch"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Instagram @cvtomatch"
+                aria-label="CVtoMatch on Instagram"
+                className="w-6 h-6 rounded-lg hover:bg-indigo-500/15 flex items-center justify-center text-slate-400 hover:text-indigo-400 transition"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+              </a>
+              <a
+                href="https://www.facebook.com/cvtomatch"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Facebook @cvtomatch"
+                aria-label="CVtoMatch on Facebook"
+                className="w-6 h-6 rounded-lg hover:bg-indigo-500/15 flex items-center justify-center text-slate-400 hover:text-indigo-400 transition"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M15.12 5.32H17V2.14A26.11 26.11 0 0 0 14.26 2c-2.72 0-4.58 1.66-4.58 4.7v2.62H6.61v3.56h3.07V22h3.68v-9.12h3.06l.46-3.56h-3.52V6.65c0-1.05.29-1.73 1.76-1.73Z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.tiktok.com/@cvtomatch"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="TikTok @cvtomatch"
+                aria-label="CVtoMatch on TikTok"
+                className="w-6 h-6 rounded-lg hover:bg-indigo-500/15 flex items-center justify-center text-slate-400 hover:text-indigo-400 transition"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1Z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.youtube.com/@cvtomatch"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="YouTube @cvtomatch"
+                aria-label="CVtoMatch on YouTube"
+                className="w-6 h-6 rounded-lg hover:bg-indigo-500/15 flex items-center justify-center text-slate-400 hover:text-indigo-400 transition"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.38.55A3.02 3.02 0 0 0 .5 6.19 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.81 3.02 3.02 0 0 0 2.12 2.14c1.88.55 9.38.55 9.38.55s7.5 0 9.38-.55a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.81ZM9.55 15.57V8.43L15.82 12l-6.27 3.57Z" />
+                </svg>
+              </a>
+              <a
+                href="https://www.linkedin.com/company/cvtomatch"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="LinkedIn @cvtomatch"
+                aria-label="CVtoMatch on LinkedIn"
+                className="w-6 h-6 rounded-lg hover:bg-indigo-500/15 flex items-center justify-center text-slate-400 hover:text-indigo-400 transition"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6.94 5a2 2 0 1 1-4-.002 2 2 0 0 1 4 .002ZM7 8.48H3V21h4V8.48Zm6.32 0H9.34V21h3.94v-6.57c0-3.66 4.77-4 4.77 0V21H22v-7.93c0-6.17-7.06-5.94-8.72-2.91l.04-1.68Z" />
+                </svg>
+              </a>
+            </div>
+            <span className="text-[10px] font-bold text-indigo-400">@cvtomatch</span>
+          </div>
+        )}
         {isAuth ? (
           <>
             <div className={`flex items-center ${collapsed ? 'justify-center p-2' : 'gap-3 p-2.5'} rounded-xl bg-white/[0.02] border border-white/[0.05]`} title={collapsed ? `${user?.name || 'User'} (${user?.email || ''})` : undefined}>

@@ -38,7 +38,7 @@
     },
     {
       "source": "/api/:path((?!smtp-relay).*)",
-      "destination": "http://34.41.44.162/api/:path*"
+      "destination": "http://77.216.187.51/api/:path*"
     },
     {
       "source": "/((?!assets/).*)",

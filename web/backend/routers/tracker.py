@@ -18,21 +18,24 @@ VALID_STATUSES = ["saved", "applied", "sent", "review", "interview", "offer", "r
 def sync_mailbox(db: Session = Depends(get_db),
                  current_user: models.User = Depends(get_current_user)):
     """
-    Unified Mailbox Sync & Outreach Automation:
+    Fast Unified Mailbox Sync:
     1. Cleans Gmail bounces, expunges dead messages from Sent, blacklists globally.
     2. Synchronizes recruiter replies and updates application outcomes (interview/review/rejected).
-    3. Auto-dispatches follow-ups for applications waiting >3 days with no recruiter reply.
-    4. Dispatches saved/queued applications to recruiters with tailored CVs.
+    3. Auto-rejects applications where follow-up was sent >3 days ago with no recruiter reply.
     """
     from ..bounce_cleaner import sync_gmail_bounces
     from ..reply_analyzer import sync_recruiter_replies
-    from ..auto_dispatcher import auto_dispatch_follow_ups, dispatch_saved_applications, auto_reject_unresponsive_follow_ups
+    from ..auto_dispatcher import auto_reject_unresponsive_follow_ups
 
     # 1. Clean bounces
     bounce_res = {}
     try:
         bounce_res = sync_gmail_bounces(db, current_user.id, delete_from_gmail=True)
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         bounce_res = {"error": str(e)}
 
     # 2. Sync incoming recruiter replies
@@ -40,36 +43,33 @@ def sync_mailbox(db: Session = Depends(get_db),
     try:
         reply_res = sync_recruiter_replies(db, current_user.id)
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         reply_res = {"error": str(e)}
 
-    # 3. Follow-up automation for applications waiting >3 days
-    followup_res = {}
-    try:
-        followup_res = auto_dispatch_follow_ups(db, current_user.id, days_threshold=3)
-    except Exception as e:
-        followup_res = {"error": str(e)}
-
-    # 3b. Auto-reject applications where follow-up was sent >3 days ago without recruiter response
+    # 3. Auto-reject applications where follow-up was sent >3 days ago without recruiter response
     auto_reject_res = {}
     try:
         auto_reject_res = auto_reject_unresponsive_follow_ups(db, current_user.id, days_threshold=3)
     except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         auto_reject_res = {"error": str(e)}
 
-    # 4. Dispatch saved / queued applications
-    saved_res = {}
-    try:
-        saved_res = dispatch_saved_applications(db, current_user.id)
-    except Exception as e:
-        saved_res = {"error": str(e)}
+    followup_res = {"sent_count": 0, "quota_reached": False}
+    saved_res = {"sent_count": 0, "quota_reached": False, "remaining_saved": 0}
 
     dead_purged = (bounce_res.get("tracker_purged") or 0) + (bounce_res.get("deleted_from_sent") or 0)
     replies_updated = reply_res.get("updated_applications") or 0
-    follow_ups_sent = followup_res.get("sent_count") or 0
+    follow_ups_sent = 0
     auto_rejected = auto_reject_res.get("auto_rejected_count") or 0
-    saved_sent = saved_res.get("sent_count") or 0
-    quota_reached = bool(followup_res.get("quota_reached") or saved_res.get("quota_reached"))
-    remaining_saved = saved_res.get("remaining_saved", 0)
+    saved_sent = 0
+    quota_reached = False
+    remaining_saved = 0
 
     return {
         "success": True,
@@ -278,6 +278,10 @@ def delete_app(app_id: int, db: Session = Depends(get_db),
         models.Application.id == app_id,
         models.Application.user_id == current_user.id).first()
     if not a: raise HTTPException(404, "Not found")
+    db.query(models.EmailLog).filter(
+        models.EmailLog.application_id == app_id,
+        models.EmailLog.user_id == current_user.id
+    ).delete(synchronize_session=False)
     db.delete(a); db.commit()
     return {"message": "Deleted"}
 

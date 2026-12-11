@@ -96,70 +96,44 @@ except Exception:  # pragma: no cover
     _TECH_KEYS = set()
 
 
+_COMPETENCY_PATTERNS = [
+    (r"\bcross[- ]platform\b|\bios\s*(?:and|&|/)\s*android\b|\bflutter\b", "Cross-Platform Mobile Development"),
+    (r"\bclean\s+architecture\b|\bmodular\s+architecture\b|\bhexagonal\b|\bmvvm\b", "Clean Architecture"),
+    (r"\bstate\s+management\b|\bbloc\b|\briverpod\b|\bprovider\b|\bredux\b", "State Management"),
+    (r"\brest(?:ful)?\s+apis?\b|\bapi\s+integration\b|\bapi\s+design\b|\bgraphql\b", "RESTful API Integration"),
+    (r"\bperformance\s+(?:optimization|tuning)\b|\bload\s+time\b|\blatency\b|\bprofiling\b", "Performance Optimization"),
+    (r"\bci\s*/\s*cd\b|\bcontinuous\s+integration\b|\bgithub\s+actions\b|\brelease\s+automation\b", "CI/CD & Release Automation"),
+    (r"\bapp\s+store\b|\bgoogle\s+play\b|\bplay\s+console\b|\bcode\s+signing\b", "App Store & Google Play Release"),
+    (r"\bunit\s+test|\bwidget\s+test|\bintegration\s+test|\btest\s+coverage\b|\btdd\b|\bautomated\s+testing\b", "Automated Unit & Widget Testing"),
+    (r"\bfull[- ]?stack\b|\bweb\s+applications?\b|\bfrontend\b.*\bbackend\b", "Full-Stack Application Development"),
+    (r"\bresponsive\s+(?:ui|design)\b|\bui\s*/\s*ux\b|\bmaterial\s*3?\b|\bdesign\s+systems?\b", "Responsive UI/UX Engineering"),
+    (r"\bfirebase\b|\bcloud\s+functions\b|\bserverless\b|\baws\b|\bgcp\b|\bazure\b", "Cloud & Serverless Architecture"),
+    (r"\breal[- ]time\b|\bwebsockets?\b|\bpush\s+notifications?\b|\bfcm\b|\boffline[- ]first\b", "Real-Time Data Synchronization"),
+    (r"\bdatabase\s+design\b|\bdata\s+modeling\b|\bsql\b|\bpostgresql\b|\bfirestore\b", "Database Design & Persistence"),
+    (r"\bai[- ]assisted\b|\bllm\b|\bgenerative\s+ai\b|\bai\s+agents?\b", "AI-Assisted Software Engineering"),
+    (r"\bauthentication\b|\boauth\b|\bjwt\b|\bapplication\s+security\b", "Authentication & Security"),
+    (r"\bcrashlytics\b|\bmonitoring\b|\bobservability\b|\bdebugging\b|\btroubleshooting\b", "Debugging & Crash Monitoring"),
+    (r"\bagile\b|\bscrum\b|\bsprints?\b|\bkanban\b", "Agile / Scrum Delivery"),
+    (r"\bcode\s+reviews?\b|\bmentoring\b|\bclean\s+code\b|\bbest\s+practices\b", "Code Review & Clean Code"),
+    (r"\bscalable\b|\bhigh[- ]availability\b|\bdistributed\s+systems?\b|\bmicroservices?\b", "Scalable System Design"),
+    (r"\betl\b|\bdata\s+pipelines?\b|\bdata\s+quality\b", "Data Pipelines & Processing"),
+]
+
+
 def jd_key_phrases(job_description: str, job_title: str = "", limit: int = 10,
                    exclude: Iterable[str] = ()) -> List[str]:
-    """Salient 2–3 word noun phrases from the JD ("scalable ETL pipelines", "data quality", "customer inquiries")."""
-    jd = job_description or ""
-    title_words = {w.lower() for w in _tokens(job_title)}
+    """Curated, recruiter-grade competency phrases matched from the JD (never raw sentence fragments)."""
+    jd = f"{job_title or ''}\n{job_description or ''}"
     excl = {e.lower() for e in exclude}
-    clauses = re.split(r"[\n.;:!?()•·]|\s[-–—/]\s|,\s|\band\b|\bor\b|\bet\b|\bou\b", jd, flags=re.I)
-    counts: Dict[str, int] = {}
-    first_pos: Dict[str, int] = {}
-    words_of: Dict[str, List[str]] = {}
-    for clause in clauses:
-        if _DEGREE_CLAUSE.search(clause):
-            continue
-        toks = _tokens(clause)
-        run: List[str] = []
-
-        def flush():
-            nonlocal run
-            r, run = run, []
-            while r and (r[0].lower() in _VERBS or r[0].lower() in _STOP):
-                r = r[1:]
-            while r and r[-1].lower() in _STOP:
-                r = r[:-1]
-            if not 2 <= len(r) <= 4:
-                return
-            low = [w.lower() for w in r]
-            key = " ".join(low)
-            if any(w in _PEOPLE for w in low):
-                return
-            if all(canonical_tech(w) for w in r) or canonical_tech(key) or key in _TECH_KEYS:
-                return                                # tech skills are handled by the skills section
-            if all(w in _LANG_NAMES for w in low):
-                return
-            if set(low) <= title_words:               # "data engineer" = the headline itself
-                return
-            if re.fullmatch(r"\d+\+?", low[0]):
-                return
-            if key in excl:
-                return
-            counts[key] = counts.get(key, 0) + 1
-            if key not in first_pos:
-                first_pos[key] = len(first_pos)
-                words_of[key] = r
-
-        for t in toks:
-            if t.lower() in _STOP and run and t.lower() not in {"of", "de"}:
-                flush()
-                continue
-            run.append(t)
-            if len(run) > 4:
-                run = run[-4:]
-        flush()
-
-    keys = list(counts)
-    # Drop phrases contained in a longer kept phrase ("data models" vs "design data models")
-    keys.sort(key=lambda k: (-counts[k], first_pos[k]))
     kept: List[str] = []
-    for k in keys:
-        if any(k in o or o in k for o in kept):
+    for pat, label in _COMPETENCY_PATTERNS:
+        if label.lower() in excl:
             continue
-        kept.append(k)
-        if len(kept) >= limit:
-            break
-    return [_display_phrase(words_of[k]) for k in kept]
+        if re.search(pat, jd, re.I) and label not in kept:
+            kept.append(label)
+            if len(kept) >= limit:
+                break
+    return kept
 
 
 def jd_soft_skills(breakdown: Dict, job_description: str = "") -> List[str]:
@@ -197,11 +171,21 @@ _COMMON_CAPS = {
 }
 
 
+_EXTRA_KNOWN_TOOLS = {
+    "zendesk": "Zendesk", "salesforce": "Salesforce", "servicenow": "ServiceNow",
+    "itil": "ITIL", "codemagic": "Codemagic", "fastlane": "Fastlane",
+    "datadog": "Datadog", "sentry": "Sentry", "mixpanel": "Mixpanel",
+    "amplitude": "Amplitude", "bitrise": "Bitrise", "appcenter": "App Center",
+    "testflight": "TestFlight", "sonarqube": "SonarQube", "postman": "Postman",
+    "swagger": "Swagger", "openapi": "OpenAPI", "grafana": "Grafana",
+}
+
+
 def jd_named_tools(job_description: str, cv_text: str, job_title: str = "", company: str = "",
                    limit: int = 8) -> List[str]:
     """
-    Proper-noun tools/platforms/standards named in the JD that the CV lacks and the ATS dictionary
-    does not know (Zendesk, Salesforce, ServiceNow, ITIL, Codemagic, Windows, SLA...).
+    Recognized tools/platforms/standards named in the JD that the CV lacks
+    (never random capitalized words or sentence fragments).
     """
     jd = job_description or ""
     low_cv = (cv_text or "").lower()
@@ -212,20 +196,11 @@ def jd_named_tools(job_description: str, cv_text: str, job_title: str = "", comp
         lw = w.lower()
         if len(w) < 2 or lw in skip or lw in _COMMON_CAPS or lw in _STOP:
             continue
-        camel = bool(re.search(r"[a-z][A-Z]", w))                # ServiceNow, GitLab
-        acronym = w.isupper() and 2 <= len(w) <= 6 and w.isalpha()
-        capital = w[:1].isupper() and w[1:].islower()
-        if not (camel or acronym or capital):
-            continue
-        prev = jd[:m.start()].rstrip()
-        sentence_start = not prev or prev[-1] in ".!?:\n•·-–—(" or prev.endswith("\n")
-        if capital and not camel and sentence_start:
-            continue
-        if acronym and lw in {"it", "hr", "ok"}:
+        disp = canonical_tech(w) or _EXTRA_KNOWN_TOOLS.get(lw)
+        if not disp:
             continue
         if re.search(r"(?<![\w])" + re.escape(lw) + r"(?![\w])", low_cv):
             continue
-        disp = canonical_tech(w) or ({"slas": "SLA", "kpis": "KPI"}.get(lw) or w)
         if disp.lower() not in {o.lower() for o in out}:
             out.append(disp)
         if len(out) >= limit:
@@ -287,9 +262,9 @@ def prune_for_relevance(cv, keywords: Sequence[str], mode: str) -> List[str]:
     if dropped_items:
         cv.skill_groups = new_groups
         notes.append(f"Trimmed {dropped_items} off-topic tools from the skills section to sharpen JD focus.")
-    if len(cv.projects) > 3:
+    if len(cv.projects) > 5:
         scored = sorted(cv.projects, key=lambda p: -_rel(" ".join([p.title, p.org] + p.bullets + p.stack), keywords))
-        keep = scored[:3] + [p for p in scored[3:] if _rel(" ".join([p.title, p.org] + p.bullets + p.stack), keywords)]
+        keep = scored[:5] + [p for p in scored[5:] if _rel(" ".join([p.title, p.org] + p.bullets + p.stack), keywords)]
         if len(keep) < len(cv.projects):
             notes.append(f"Omitted {len(cv.projects) - len(keep)} project(s) unrelated to the role.")
             cv.projects = [p for p in cv.projects if p in keep]

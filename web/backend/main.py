@@ -118,6 +118,19 @@ def start_keep_alive():
         t.start()
 
 
+# Serve Back Office Control Center at /backoffice
+backoffice_html = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "backoffice", "index.html"))
+
+
+@app.get("/backoffice")
+@app.get("/backoffice/")
+def serve_backoffice():
+    if os.path.exists(backoffice_html):
+        return FileResponse(backoffice_html, media_type="text/html")
+    from fastapi import HTTPException
+    raise HTTPException(status_code=404, detail="Backoffice index.html not found")
+
+
 # Serve built React SPA in production
 if os.path.exists(dist_dir) and os.path.exists(assets_dir):
     app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")

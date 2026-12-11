@@ -449,23 +449,27 @@ def _msg_datetime(date_h: str) -> datetime:
 
 def _collect_candidate_ids(mail, days_back: int) -> List[bytes]:
     ids = set()
-    since = (datetime.utcnow() - timedelta(days=days_back)).strftime('%d-%b-%Y')
+    gm_raw_ok = False
     try:
         st, data = mail.search(None, 'X-GM-RAW',
                                f'"newer_than:{days_back}d -category:promotions -category:social -category:forums"')
-        if st == 'OK' and data and data[0]:
-            ids.update(data[0].split())
+        if st == 'OK':
+            gm_raw_ok = True
+            if data and data[0]:
+                ids.update(data[0].split())
     except Exception:
         pass
-    for q in [f'(SINCE {since} SUBJECT "Application")', f'(SINCE {since} SUBJECT "Candidature")',
-              f'(SINCE {since} SUBJECT "Interview")', f'(SINCE {since} SUBJECT "Invitation")',
-              f'(SINCE {since} SUBJECT "Re:")', f'(SINCE {since} TEXT "meet.google.com")']:
-        try:
-            st, data = mail.search(None, q)
-            if st == 'OK' and data and data[0]:
-                ids.update(data[0].split())
-        except Exception:
-            pass
+    if not gm_raw_ok:
+        since = (datetime.utcnow() - timedelta(days=days_back)).strftime('%d-%b-%Y')
+        for q in [f'(SINCE {since} SUBJECT "Application")', f'(SINCE {since} SUBJECT "Candidature")',
+                  f'(SINCE {since} SUBJECT "Interview")', f'(SINCE {since} SUBJECT "Invitation")',
+                  f'(SINCE {since} SUBJECT "Re:")', f'(SINCE {since} TEXT "meet.google.com")']:
+            try:
+                st, data = mail.search(None, q)
+                if st == 'OK' and data and data[0]:
+                    ids.update(data[0].split())
+            except Exception:
+                pass
     return sorted(ids, key=lambda x: int(x))
 
 
@@ -490,7 +494,10 @@ def _fetch_headers(mail, ids: List[bytes]) -> Dict[bytes, Any]:
 
 # ───────────────────────────── main entrypoint ───────────────────────────
 
-def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, days_back: int = 60) -> Dict[str, Any]:
+_INSPECTED_MSG_CACHE: Dict[int, set] = {}
+
+
+def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 250, days_back: int = 30) -> Dict[str, Any]:
     """
     Scans the user's INBOX for responses to applications they sent, matches each reply to the
     correct application, classifies the outcome, and updates the Tracker accurately.
@@ -503,7 +510,7 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
     host = settings.smtp_host.replace("smtp.", "imap.") if settings.smtp_host and "smtp." in settings.smtp_host else "imap.gmail.com"
 
     try:
-        mail = imaplib.IMAP4_SSL(host, 993, timeout=30)
+        mail = imaplib.IMAP4_SSL(host, 993, timeout=20)
         mail.login(settings.smtp_user, clean_pwd)
     except Exception as e:
         raise ValueError(f"Gmail IMAP connection failed: {str(e)}. Ensure IMAP is enabled in your Gmail settings.")
@@ -516,14 +523,21 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
     try:
         mail.select('INBOX', readonly=True)
 
-        from .bounce_cleaner import get_blacklisted_emails
-        blacklist = get_blacklisted_emails(db)
-
         outbound_logs = db.query(models.EmailLog).filter(
             models.EmailLog.user_id == user_id,
             models.EmailLog.template_type != "recruiter_reply",
         ).all()
         user_apps = db.query(models.Application).filter(models.Application.user_id == user_id).all()
+        valid_app_ids = {a.id for a in user_apps}
+
+        existing_replies = db.query(models.EmailLog).filter(
+            models.EmailLog.user_id == user_id,
+            models.EmailLog.template_type == "recruiter_reply",
+        ).all()
+        replies_by_subj: Dict[str, List[models.EmailLog]] = {}
+        for er in existing_replies:
+            s_key = (er.subject or "").strip()
+            replies_by_subj.setdefault(s_key, []).append(er)
 
         sent_emails = {(l.to_email or "").strip().lower() for l in outbound_logs if l.to_email}
         sent_domains = {_root_domain(_domain(e)) for e in sent_emails if _is_company_domain(_domain(e))}
@@ -532,12 +546,13 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
 
         candidate_ids = _collect_candidate_ids(mail, days_back)[-max_messages:]
         headers = _fetch_headers(mail, candidate_ids)
+        inspected_cache = _INSPECTED_MSG_CACHE.setdefault(user_id, set())
 
-        # Pre-filter using headers only (fast, read-only)
+        # Pre-filter using headers only (fast, read-only) and skip already-processed replies
         relevant: List[Tuple[datetime, bytes]] = []
         for mid, h in headers.items():
             from_h = decode_mime_words(h.get('From', ''))
-            subj = decode_mime_words(h.get('Subject', ''))
+            subj = decode_mime_words(h.get('Subject', '')).replace('\r', '').replace('\n', ' ').strip()
             from_email = parseaddr(from_h)[1].lower()
             reply_email = parseaddr(decode_mime_words(h.get('Reply-To', '')))[1].lower()
             if not from_email or from_email == own_email:
@@ -555,19 +570,61 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
                 if not re.search(r'application|candidature|interview|entretien|your cv|your resume|bewerbung',
                                  subj, re.I):
                     continue
-            relevant.append((_msg_datetime(h.get('Date', '')), mid))
+
+            msg_dt = _msg_datetime(h.get('Date', ''))
+            msg_key = (from_email, subj, int(msg_dt.timestamp()) // 60)
+            if msg_key in inspected_cache:
+                continue
+
+            # Fast-skip if this exact reply is already stored and linked to a live application
+            already_synced = False
+            for er in replies_by_subj.get(subj, []):
+                if (er.to_email or "").lower() == from_email and er.sent_at and abs((er.sent_at - msg_dt).total_seconds()) < 180:
+                    if er.application_id in valid_app_ids and er.status not in ("bounced", None):
+                        already_synced = True
+                        matched_app_ids.add(er.application_id)
+                        inspected_cache.add(msg_key)
+                        break
+            if already_synced:
+                continue
+
+            relevant.append((msg_dt, mid))
 
         relevant.sort(key=lambda x: x[0])  # oldest -> newest so the latest outcome wins
 
-        for msg_dt, mid in relevant:
+        # Step 1: Batch-download new message bodies over IMAP BEFORE opening any SQLite write transaction
+        raw_by_mid: Dict[bytes, bytes] = {}
+        rel_mids = [mid for _, mid in relevant]
+        for i in range(0, len(rel_mids), 25):
+            chunk = rel_mids[i:i + 25]
             try:
-                st, mdata = mail.fetch(mid.decode(), '(BODY.PEEK[])')
-                if st != 'OK' or not mdata or not isinstance(mdata[0], tuple):
-                    continue
-                msg = email.message_from_bytes(mdata[0][1])
+                st, mdata = mail.fetch(b','.join(chunk).decode(), '(BODY.PEEK[])')
+                if st == 'OK' and mdata:
+                    for item in mdata:
+                        if isinstance(item, tuple) and len(item) >= 2:
+                            m = re.match(rb'(\d+)\s', item[0])
+                            if m:
+                                raw_by_mid[m.group(1)] = item[1]
+            except Exception as fe:
+                print(f"[ReplyAnalyzer] IMAP batch fetch error: {fe}")
+
+        try:
+            mail.logout()
+        except Exception:
+            pass
+
+        fetched_messages: List[Tuple[datetime, bytes, bytes]] = [
+            (msg_dt, mid, raw_by_mid[mid]) for msg_dt, mid in relevant if mid in raw_by_mid
+        ]
+
+        # Step 2: Process messages in memory and commit to SQLite in one fast transaction
+        for msg_dt, mid, raw_bytes in fetched_messages:
+            try:
+                msg = email.message_from_bytes(raw_bytes)
                 subj = decode_mime_words(msg.get('Subject', '')).replace('\r', '').replace('\n', ' ').strip()
                 from_h = decode_mime_words(msg.get('From', ''))
                 from_email = parseaddr(from_h)[1].lower()
+                inspected_cache.add((from_email, subj, int(msg_dt.timestamp()) // 60))
                 reply_email = parseaddr(decode_mime_words(msg.get('Reply-To', '')))[1].lower()
                 body = _message_body(msg)
 
@@ -589,14 +646,6 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
                     breakdown["ignored"] += 1
                     continue
 
-                # Restore applications that were wrongly purged (orphaned outbound logs, not blacklisted)
-                if app is None and log is not None and log.application_id is None and \
-                        new_status in MEANINGFUL and (log.to_email or "").lower() not in blacklist:
-                    app = _restore_application(db, user_id, log, outbound_logs)
-                    if app:
-                        user_apps.append(app)
-                        restored += 1
-
                 if app is None:
                     continue
                 matched_app_ids.add(app.id)
@@ -606,14 +655,9 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
                 portal_url = extract_portal_url(main_text, app.url)
                 meet_url = extract_meeting_link(main_text) or extract_meeting_link(subj)
 
-                # De-duplicate: same sender + subject + body start, or same message timestamp
-                existing = db.query(models.EmailLog).filter(
-                    models.EmailLog.template_type == "recruiter_reply",
-                    models.EmailLog.user_id == user_id,
-                    models.EmailLog.subject == subj,
-                ).all()
+                # De-duplicate using in-memory index
                 dup = None
-                for e in existing:
+                for e in replies_by_subj.get(subj, []):
                     same_sender = (e.to_email or "").lower() == (from_email or "").lower()
                     same_body = (e.body or "")[:160].strip() == (main_text or body)[:160].strip()
                     same_time = e.sent_at and abs((e.sent_at - msg_dt).total_seconds()) < 120
@@ -632,13 +676,15 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
                     breakdown["auto_reply"] += 1
 
                 if dup is None and new_status in MEANINGFUL | {"auto_reply"}:
-                    db.add(models.EmailLog(
+                    new_log = models.EmailLog(
                         user_id=user_id, application_id=app.id,
                         to_email=from_email or from_h, to_name=from_h, subject=subj,
                         body=main_text or snippet, template_type="recruiter_reply",
                         status=new_status if new_status != "auto_reply" else "auto_reply",
                         sent_at=msg_dt,
-                    ))
+                    )
+                    db.add(new_log)
+                    replies_by_subj.setdefault(subj, []).append(new_log)
                 elif dup is not None:
                     if dup.application_id != app.id:
                         dup.application_id = app.id
@@ -663,13 +709,12 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
             except Exception as fe:
                 print(f"[ReplyAnalyzer] Message processing error {mid}: {fe}")
 
-        db.commit()
         reclassified = reconcile_stored_replies(db, user_id)
-        db.commit()
         try:
-            mail.logout()
-        except Exception:
-            pass
+            db.commit()
+        except Exception as ce:
+            db.rollback()
+            print(f"[ReplyAnalyzer] DB commit error (rolled back): {ce}")
 
         return {
             "scanned_messages": len(headers),
@@ -683,6 +728,10 @@ def sync_recruiter_replies(db: Session, user_id: int, max_messages: int = 400, d
             "updates": updates,
         }
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         try:
             mail.logout()
         except Exception:

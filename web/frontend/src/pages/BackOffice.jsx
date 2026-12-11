@@ -50,7 +50,7 @@ export default function BackOffice() {
   const [gatePassword, setGatePassword] = useState('')
   const [gateLoading, setGateLoading] = useState(false)
   const [gateError, setGateError] = useState('')
-  const [apiTarget, setApiTarget] = useState(() => localStorage.getItem('bo_react_target') || 'http://34.41.44.162')
+  const [apiTarget, setApiTarget] = useState(() => localStorage.getItem('bo_react_target') || 'http://77.216.187.51')
 
   const [activeTab, setActiveTab] = useState('overview')
   const [loading, setLoading] = useState(true)
@@ -440,14 +440,14 @@ export default function BackOffice() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => { setApiTarget('http://34.41.44.162'); localStorage.setItem('bo_react_target', 'http://34.41.44.162') }}
+                    onClick={() => { setApiTarget('http://77.216.187.51'); localStorage.setItem('bo_react_target', 'http://77.216.187.51') }}
                     className={`py-2 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
-                      apiTarget === 'http://34.41.44.162'
+                      apiTarget === 'http://77.216.187.51'
                         ? 'bg-blue-600/25 border-blue-500/50 text-white'
                         : 'bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white'
                     }`}
                   >
-                    🌐 VPS (34.41.44.162)
+                    🌐 VPS (77.216.187.51)
                   </button>
                   <button
                     type="button"

@@ -518,9 +518,6 @@ def cv_to_ats_text(cv: CV, extra_competencies: Optional[List[str]] = None) -> st
 
     if cv.summary:
         lines.extend(["", "PROFESSIONAL SUMMARY", cv.summary])
-    comps = (cv.meta or {}).get("core_competencies") or []
-    if comps:
-        lines.extend(["", "CORE COMPETENCIES", " • ".join(comps)])
 
     if cv.skill_groups:
         lines.extend(["", "TECHNICAL SKILLS"])
@@ -577,9 +574,6 @@ def cv_to_ats_text(cv: CV, extra_competencies: Optional[List[str]] = None) -> st
                 lang_strs.append(f"{nm} ({lv})" if lv else nm)
         if lang_strs:
             lines.extend(["", "LANGUAGES", " • ".join(lang_strs)])
-
-    if extra_competencies:
-        lines.extend(["", "CORE COMPETENCIES: " + ", ".join(extra_competencies)])
 
     return "\n".join(lines)
 
@@ -722,16 +716,16 @@ def tailor_cv_pipeline(
     if len(cv.projects) > 6:
         cv.projects = cv.projects[:6]
 
-    # 4b. JD alignment: key responsibility phrases + soft skills → Core Competencies, prune off-topic noise
+    # 4b. JD alignment: key responsibility phrases + soft skills, prune off-topic noise (no Core Competencies section)
     from .jdmatch import (build_core_competencies, jd_key_phrases, jd_named_tools, jd_soft_skills, pdf_text,
                           prune_for_relevance)
     jd_phrases = jd_key_phrases(job_description, clean_role, limit=10)
     jd_soft = jd_soft_skills(bd, job_description)
-    competencies = build_core_competencies(jd_phrases, jd_soft, raw_cv.raw_text, mode, limit=12)
-    if competencies:
-        cv.meta = {**(cv.meta or {}), "core_competencies": competencies}
+    competencies: List[str] = []
+    if cv.meta and "core_competencies" in cv.meta:
+        cv.meta = {k: v for k, v in cv.meta.items() if k != "core_competencies"}
     prune_notes = prune_for_relevance(cv, keywords + [p.lower() for p in jd_phrases], mode)
-    focus = [p for p in jd_phrases if p in competencies][:3] if mode == "full_match" else []
+    focus: List[str] = []
 
     # 4c. Full-match: tools/platforms named in the JD that the ATS dictionary does not know (Zendesk, ITIL...)
     if mode == "full_match":
@@ -774,8 +768,6 @@ def tailor_cv_pipeline(
         soft_evidence=build_core_competencies([], jd_soft, raw_cv.raw_text, "honest", limit=4),
     )
     summary_notes = summary_notes + prune_notes
-    if competencies:
-        summary_notes.append(f"Added a Core Competencies line mirroring the job description ({len(competencies)} items).")
 
     # 6. Compute post-enhancement CV quality diagnosis
     post_diag = diagnose(cv)
@@ -785,10 +777,12 @@ def tailor_cv_pipeline(
     tailored_text = cv_to_ats_text(cv)
 
     # 8. Render executive single-column A4 PDF
-    sec_order = list(diag_profile.get("section_order") or [
-        "summary", "skills", "experience", "projects", "education", "certifications", "awards", "activities", "languages"])
-    if competencies and "competencies" not in sec_order:
-        sec_order.insert(sec_order.index("summary") + 1 if "summary" in sec_order else 0, "competencies")
+    sec_order = [
+        s for s in (diag_profile.get("section_order") or [
+            "summary", "skills", "experience", "projects", "education", "certifications", "awards", "activities", "languages"
+        ])
+        if s != "competencies"
+    ]
     max_pages = diag_profile.get("max_pages", 1)
     pdf_bytes = render_cv_pdf(cv, section_order=sec_order, max_pages=max_pages)
 

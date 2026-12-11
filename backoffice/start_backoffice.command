@@ -26,4 +26,4 @@ else
 fi
 
 echo "🌐 Opening Back Office Control Center..."
-open "/Users/yassine/Desktop/backoffice/index.html"
+open "http://127.0.0.1:8000/backoffice"

@@ -2,7 +2,7 @@
 set -e
 
 echo "===================================================="
-echo "🚀 Deploying CVtoMatch Backend on VPS (34.41.44.162)"
+echo "🚀 Deploying CVtoMatch Backend on Contabo VPS (77.216.187.51)"
 echo "===================================================="
 
 # 1. Create 4GB Swap File so the server never runs out of RAM
@@ -163,7 +163,7 @@ sudo nginx -t
 sudo systemctl restart nginx
 
 echo "===================================================="
-echo "✅ CVtoMatch Backend is LIVE at: http://34.41.44.162/health"
+echo "✅ CVtoMatch Backend is LIVE at: http://77.216.187.51/health"
 echo "===================================================="
 curl -s http://127.0.0.1:8000/health || true
 echo ""

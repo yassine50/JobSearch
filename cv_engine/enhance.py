@@ -200,15 +200,31 @@ class Enhancer:
     def run(self) -> CV:
         cv = self.cv
         cv.name = cv.name.strip()
+        if not self.fr and cv.contact.get("location"):
+            cv.contact["location"] = re.sub(r"\bBucarest\b", "Bucharest", cv.contact["location"])
         if cv.headline:
             h = self.fix_text(cv.headline)
             cv.headline = h if not h.islower() else h.title()
         cv.summary = self.fix_text(cv.summary, "summary")
+        if not self.fr and cv.summary:
+            cv.summary = re.sub(
+                r"^((?:Mobile|Flutter|Software|Full[- ]Stack|Frontend|Backend)\s+)engineer\b",
+                lambda m: m.group(1) + "Engineer",
+                cv.summary,
+            )
+            cv.summary = re.sub(r"(?<=\.\s)Also\s+build\b", "Also experienced in building", cv.summary)
         for sec in ("experience", "projects"):
             for e in getattr(cv, sec):
                 ended = not (e.dates and e.dates.is_present)
                 e.title = self._title_case(self.fix_text(e.title))
+                if sec == "projects" and e.title:
+                    e.title = re.sub(r"\s*([—–])\s*", r" \1 ", e.title)
                 e.org = self.fix_text(e.org)
+                if sec == "experience" and e.org and "," in e.org and (e.location or "").strip().lower() == "remote":
+                    org_head, org_country = [p.strip() for p in e.org.rsplit(",", 1)]
+                    if org_head and org_country:
+                        e.org = org_head
+                        e.location = f"{org_country} (Remote)"
                 new_bullets: List[str] = []
                 for b in e.bullets:
                     if re.match(r"^(?:e\.?g\.?|ex\s*:|for example|par exemple)\b", b.strip(), re.I) and new_bullets:
@@ -227,6 +243,11 @@ class Enhancer:
         for e in cv.education:
             e.title = self._title_case(self.fix_text(e.title))
             e.org = self.fix_text(e.org)
+            if not self.fr:
+                if "politehnica bucharest" in e.org.lower() and (e.location or "").strip().lower() == "romania":
+                    e.location = "Bucharest, Romania"
+                if e.org.strip().lower() == "faculty of sciences" and "monastir" in (e.location or "").lower():
+                    e.org = "Faculty of Sciences of Monastir"
             e.bullets = [self.fix_text(b) for b in e.bullets]
         cv.certifications = [self.fix_text(c) for c in cv.certifications]
         cv.activities = [self.fix_text(a).rstrip(":") for a in cv.activities if len(a.strip(" :")) > 3]

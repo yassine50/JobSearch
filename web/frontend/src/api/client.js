@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
-// Ignore legacy onrender.com env var so Vercel's /api/* rewrite routes directly to the fast VPS (34.55.247.158)
+// Ignore legacy onrender.com env var so Vercel's /api/* rewrite routes directly to the Contabo VPS (77.216.187.51)
 const EFFECTIVE_API_URL = RAW_API_URL.includes('onrender.com') ? '' : RAW_API_URL
 const baseURL = EFFECTIVE_API_URL
   ? (EFFECTIVE_API_URL.endsWith('/api') ? EFFECTIVE_API_URL : `${EFFECTIVE_API_URL}/api`)
