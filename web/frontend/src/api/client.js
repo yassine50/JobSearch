@@ -207,6 +207,12 @@ client.interceptors.response.use(
       reqUrl.includes('/auth/register') ||
       reqUrl.includes('/auth/google')
     const sentToken = Boolean(cfg?.headers?.Authorization)
+    if (st === 402 && !reqUrl.includes('/billing/')) {
+      if (window.location.pathname !== '/billing' && window.location.pathname !== '/pricing') {
+        window.location.href = '/billing'
+      }
+      return Promise.reject(err)
+    }
     if (st === 401 && !isAuthEndpoint && sentToken) {
       // Expired/invalid session: always clear credentials and notify AuthContext
       clearAllCache()

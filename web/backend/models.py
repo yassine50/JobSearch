@@ -17,6 +17,14 @@ class User(Base):
     last_digest_sent_at = Column(DateTime, nullable=True)
     last_digest_jobs_json = Column(Text, default="")
     seen_digest_urls_json = Column(Text, default="")
+    # Whop Subscription / Billing Fields
+    subscription_status = Column(String, default="free", index=True)  # free | active | trialing | past_due | canceled
+    subscription_plan = Column(String, default="")  # "" | monthly | yearly | admin_comp
+    subscription_expires_at = Column(DateTime, nullable=True)
+    whop_membership_id = Column(String, default="", index=True)
+    whop_user_id = Column(String, default="")
+    whop_plan_id = Column(String, default="")
+    whop_customer_email = Column(String, default="")
     created_at = Column(DateTime, default=datetime.utcnow)
     saved_jobs     = relationship("SavedJob",      back_populates="user")
     cv_uploads     = relationship("CvUpload",      back_populates="user")
@@ -167,4 +175,24 @@ class SavedWatchlist(Base):
     cached_results_json = Column(Text, default="[]")
     last_run_at         = Column(DateTime, nullable=True)
     created_at          = Column(DateTime, default=datetime.utcnow)
+
+
+class BillingEvent(Base):
+    """
+    Idempotent audit log of Whop webhook & billing verification events.
+    """
+    __tablename__ = "billing_events"
+    id            = Column(Integer, primary_key=True, index=True)
+    event_id      = Column(String, unique=True, index=True, nullable=False)
+    event_type    = Column(String, index=True, nullable=False)
+    user_id       = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    email         = Column(String, default="")
+    membership_id = Column(String, default="", index=True)
+    payment_id    = Column(String, default="")
+    amount_usd    = Column(String, default="0.00")
+    currency      = Column(String, default="usd")
+    status        = Column(String, default="")
+    raw_json      = Column(Text, default="{}")
+    created_at    = Column(DateTime, default=datetime.utcnow)
+
 

@@ -8,7 +8,7 @@ import BrandLogo from './BrandLogo.jsx'
 import {
   LayoutDashboard, Users, KanbanSquare,
   FileText, Mail, Settings, LogOut, Menu, X, Radar, ChevronRight, Search,
-  PanelLeftClose, PanelLeftOpen, Lock, ShieldCheck
+  PanelLeftClose, PanelLeftOpen, Lock, ShieldCheck, Crown
 } from 'lucide-react'
 
 const ADMIN_EMAILS = [
@@ -35,6 +35,7 @@ function NavContent({ onClose, collapsed = false, onToggleCollapse }) {
       ? [{ to: '/recruiter', icon: Users, label: 'Recruiter Mode', sub: 'Source Talent' }]
       : []),
     { to: '/settings',    icon: Settings,        label: 'Settings',           sub: 'SMTP & Preferences' },
+    { to: '/billing',     icon: Crown,           label: user?.is_pro || user?.is_admin ? 'Pro Billing' : 'Upgrade to Pro', sub: user?.is_pro || user?.is_admin ? 'Manage Plan' : '$19/mo · Unlock All', badge: user?.is_pro || user?.is_admin ? 'Pro' : 'Pay' },
   ]
 
   const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase()

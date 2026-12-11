@@ -13,6 +13,7 @@ import Tracker      from './pages/Tracker.jsx'
 import CoverLetter  from './pages/CoverLetter.jsx'
 import EmailHistory from './pages/EmailHistory.jsx'
 import Settings     from './pages/Settings.jsx'
+import Billing      from './pages/Billing.jsx'
 import { prefetchWorkspaceData } from './api/client.js'
 
 // Lazy-load secondary analytics pages while keeping core daily routes pre-bundled for zero CLS/INP
@@ -35,10 +36,17 @@ function RouteFallback() {
 }
 
 function PrivateRoute({ children }) {
-  const { isAuth } = useAuth()
+  const { isAuth, user } = useAuth()
+  const isPro = Boolean(user?.is_pro || user?.is_admin || user?.billing_required === false)
   useEffect(() => {
-    if (isAuth) prefetchWorkspaceData()
-  }, [isAuth])
+    if (isAuth && isPro) prefetchWorkspaceData()
+  }, [isAuth, isPro])
+  if (!isAuth) return <Navigate to="/" replace />
+  if (!isPro) return <Navigate to="/billing" replace />
+  return children
+}
+function AuthOnlyRoute({ children }) {
+  const { isAuth } = useAuth()
   return isAuth ? children : <Navigate to="/" replace />
 }
 const P = ({ C }) => <PrivateRoute><C /></PrivateRoute>
@@ -69,7 +77,9 @@ function AnimatedRoutes() {
         <Route path="/coverletter"  element={<P C={CoverLetter} />} />
         <Route path="/cover-letter" element={<P C={CoverLetter} />} />
         <Route path="/email"        element={<P C={EmailHistory}/>} />
-        <Route path="/settings"     element={<P C={Settings}    />} />
+        <Route path="/settings"     element={<AuthOnlyRoute><Settings /></AuthOnlyRoute>} />
+        <Route path="/billing"      element={<Billing />} />
+        <Route path="/pricing"      element={<Billing />} />
         <Route path="/backoffice"   element={<BackOffice />} />
         <Route path="/admin"        element={<BackOffice />} />
         <Route path="*"             element={<Navigate to="/" replace />} />

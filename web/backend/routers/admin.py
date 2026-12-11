@@ -26,6 +26,78 @@ from ..utils import purge_blacklisted_applications
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+class AdminSubscriptionUpdate(BaseModel):
+    status: str = "active"  # active | free | canceled | trialing
+    plan: str = "admin_comp"
+    days: Optional[int] = 365
+
+
+@router.post("/users/{user_id}/subscription")
+def admin_update_user_subscription(
+    user_id: int,
+    req: AdminSubscriptionUpdate,
+    db: Session = Depends(get_db),
+    admin_user: models.User = Depends(get_admin_user),
+):
+    target = db.query(models.User).filter(models.User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    st = (req.status or "free").strip().lower()
+    if st not in ("active", "trialing", "free", "canceled", "past_due"):
+        raise HTTPException(status_code=400, detail="Invalid subscription status")
+    target.subscription_status = st
+    if st in ("active", "trialing"):
+        target.subscription_plan = (req.plan or "admin_comp").strip()
+        target.subscription_expires_at = (
+            datetime.utcnow() + timedelta(days=int(req.days)) if req.days and req.days > 0 else None
+        )
+    else:
+        target.subscription_plan = ""
+        target.subscription_expires_at = None
+    db.commit()
+    db.refresh(target)
+    return {
+        "ok": True,
+        "user_id": target.id,
+        "email": target.email,
+        "subscription_status": target.subscription_status,
+        "subscription_plan": target.subscription_plan,
+        "subscription_expires_at": target.subscription_expires_at.isoformat() if target.subscription_expires_at else None,
+    }
+
+
+@router.get("/billing/events")
+def admin_billing_events(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    admin_user: models.User = Depends(get_admin_user),
+):
+    rows = (
+        db.query(models.BillingEvent)
+        .order_by(models.BillingEvent.created_at.desc())
+        .limit(min(max(limit, 1), 200))
+        .all()
+    )
+    return {
+        "events": [
+            {
+                "id": r.id,
+                "event_id": r.event_id,
+                "event_type": r.event_type,
+                "user_id": r.user_id,
+                "email": r.email,
+                "membership_id": r.membership_id,
+                "payment_id": r.payment_id,
+                "amount_usd": r.amount_usd,
+                "currency": r.currency,
+                "status": r.status,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            }
+            for r in rows
+        ]
+    }
+
+
 def _resolve_admin_from_request_or_token(
     request: Request, token: Optional[str], db: Session
 ) -> models.User:

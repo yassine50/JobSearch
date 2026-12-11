@@ -25,6 +25,7 @@ from .routers import (
     power,
     extension,
     admin,
+    billing,
 )
 
 Base.metadata.create_all(bind=engine)
@@ -49,8 +50,88 @@ async def fix_double_api_prefix(request, call_next):
     return await call_next(request)
 
 
+_PUBLIC_PAID_EXEMPT_PREFIXES = (
+    "/api/auth/",
+    "/api/billing/",
+    "/api/admin/",
+    "/api/health",
+    "/api/email/google/callback",
+    "/api/jobs/search",
+    "/api/jobs/scraper-config",
+    "/api/linkedin-posts/search",
+    "/api/linkedin-posts/account-status",
+    "/api/linkedin-posts/suggest-tags",
+)
+_PAID_API_PREFIXES = (
+    "/api/cv",
+    "/api/coverletter",
+    "/api/tracker",
+    "/api/email",
+    "/api/recruiter",
+    "/api/power",
+    "/api/extension",
+    "/api/linkedin-posts",
+    "/api/jobs",
+)
+
+
+@app.middleware("http")
+async def enforce_paid_subscription(request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
+    path = request.url.path
+    if not any(path.startswith(p) for p in _PAID_API_PREFIXES):
+        return await call_next(request)
+    if any(path.startswith(p) for p in _PUBLIC_PAID_EXEMPT_PREFIXES):
+        # Allow GET /api/jobs/scraper-config publicly, but gate POST/writes
+        if not (path.startswith("/api/jobs/scraper-config") and request.method != "GET"):
+            return await call_next(request)
+
+    auth_header = request.headers.get("authorization") or ""
+    if not auth_header.lower().startswith("bearer "):
+        # Let the route's own Depends(get_current_user) return 401
+        return await call_next(request)
+
+    token = auth_header.split(" ", 1)[1].strip()
+    if not token:
+        return await call_next(request)
+
+    try:
+        from jose import jwt as _jwt
+        from .auth import SECRET_KEY, ALGORITHM
+        from .billing import has_active_subscription
+        from .database import SessionLocal
+        from . import models
+        from fastapi.responses import JSONResponse
+
+        payload = _jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email = (payload.get("sub") or "").strip()
+        if email:
+            db = SessionLocal()
+            try:
+                user = db.query(models.User).filter(models.User.email == email).first()
+                if user and not has_active_subscription(user):
+                    return JSONResponse(
+                        status_code=402,
+                        content={
+                            "detail": "An active CVtoMatch Pro subscription is required to use this feature.",
+                            "code": "subscription_required",
+                            "billing_url": "/billing",
+                        },
+                        headers={"X-Billing-Required": "true"},
+                    )
+            finally:
+                db.close()
+    except Exception:
+        # Invalid/expired token -> let normal 401 auth handler respond
+        pass
+
+    return await call_next(request)
+
+
 for router in [
     auth.router,
+    billing.router,
     jobs.router,
     cv.router,
     recruiter.router,

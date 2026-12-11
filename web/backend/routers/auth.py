@@ -48,12 +48,14 @@ class GoogleAuthRequest(BaseModel):
     role: str = "seeker"
 
 def _user_dict(u):
+    from ..billing import get_subscription_info
     return {
         "id": u.id,
         "name": u.name,
         "email": u.email,
         "role": u.role,
         "is_admin": is_admin(u),
+        **get_subscription_info(u),
     }
 
 
