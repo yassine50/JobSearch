@@ -233,7 +233,9 @@ export default function Login() {
   })
   const [authGateReason, setAuthGateReason] = useState(null)
 
-  const getPostAuthDestination = () => {
+  const getPostAuthDestination = (authUser) => {
+    const isPro = Boolean(authUser?.is_pro || authUser?.is_admin || authUser?.billing_required === false)
+    if (!isPro) return '/billing'
     try {
       const hasBoard = JSON.parse(sessionStorage.getItem('guest_board_jobs') || '[]')?.length > 0
       const hasPosts = JSON.parse(sessionStorage.getItem('guest_linkedin_posts') || '[]')?.length > 0
@@ -261,7 +263,7 @@ export default function Login() {
         client.get('/auth/me', { headers: { Authorization: `Bearer ${gTok}` } }).then(({ data: u }) => {
           try { localStorage.setItem('saved_login_email', u?.email || '') } catch {}
           login(gTok, u)
-          navigate(getPostAuthDestination(), { replace: true })
+          navigate(getPostAuthDestination(u), { replace: true })
         }).catch(() => {})
       } else if (gErr) {
         setErr(gErr)
@@ -487,7 +489,7 @@ export default function Login() {
         if (ev.data.access_token && ev.data.user) {
           try { localStorage.setItem('saved_login_email', ev.data.user?.email || '') } catch {}
           login(ev.data.access_token, ev.data.user)
-          navigate(getPostAuthDestination(), { replace: true })
+          navigate(getPostAuthDestination(ev.data.user), { replace: true })
         }
       }
       window.addEventListener('message', onMsg)
@@ -523,7 +525,7 @@ export default function Login() {
       const { data } = await client.post('/auth/login', { email, password })
       try { localStorage.setItem('saved_login_email', email) } catch {}
       login(data.access_token, data.user)
-      navigate(getPostAuthDestination(), { replace: true })
+      navigate(getPostAuthDestination(data.user), { replace: true })
     } catch (loginErr) {
       // No silent auto-registration: a typo in the email would create an unintended new account
       setErr(loginErr?.response?.data?.detail || 'Invalid email or password')
@@ -554,7 +556,7 @@ export default function Login() {
       const { data } = await client.post('/auth/register', { ...rf, name, email })
       try { localStorage.setItem('saved_login_email', email) } catch {}
       login(data.access_token, data.user)
-      navigate(getPostAuthDestination(), { replace: true })
+      navigate(getPostAuthDestination(data.user), { replace: true })
     } catch (e) {
       setErr(e.response?.data?.detail || 'Registration failed')
     }
@@ -604,7 +606,7 @@ export default function Login() {
       try { localStorage.setItem('saved_login_email', email) } catch {}
       toast(data.message || 'Password reset successfully!', 'success')
       login(data.access_token, data.user)
-      navigate(getPostAuthDestination(), { replace: true })
+      navigate(getPostAuthDestination(data.user), { replace: true })
     } catch (e) {
       setErr(e.response?.data?.detail || 'Invalid or expired reset code.')
     } finally {

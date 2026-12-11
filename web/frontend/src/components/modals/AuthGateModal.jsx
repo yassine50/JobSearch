@@ -43,10 +43,16 @@ export function AuthFormCard({
   const finishAuth = (token, user, welcomeMsg) => {
     try { localStorage.setItem('saved_login_email', user?.email || '') } catch {}
     login(token, user)
-    setTimeout(() => prefetchWorkspaceData(), 50)
-    toast(welcomeMsg || `Welcome, ${user?.name || user?.email}! Search results unlocked.`, 'success')
+    const isPro = Boolean(user?.is_pro || user?.is_admin || user?.billing_required === false)
     if (onSuccess) onSuccess(user)
     if (onClose) onClose()
+    if (!isPro) {
+      toast('Account ready! Complete your subscription to unlock CVtoMatch Pro.', 'info')
+      navigate('/billing', { replace: true })
+      return
+    }
+    setTimeout(() => prefetchWorkspaceData(), 50)
+    toast(welcomeMsg || `Welcome, ${user?.name || user?.email}! Search results unlocked.`, 'success')
     if (location.pathname !== '/seeker') {
       navigate('/seeker', { replace: true })
     }

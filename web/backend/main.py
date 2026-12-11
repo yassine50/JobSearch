@@ -56,6 +56,8 @@ _PUBLIC_PAID_EXEMPT_PREFIXES = (
     "/api/admin/",
     "/api/health",
     "/api/email/google/callback",
+)
+_GUEST_PREVIEW_PREFIXES = (
     "/api/jobs/search",
     "/api/jobs/scraper-config",
     "/api/linkedin-posts/search",
@@ -83,13 +85,11 @@ async def enforce_paid_subscription(request, call_next):
     if not any(path.startswith(p) for p in _PAID_API_PREFIXES):
         return await call_next(request)
     if any(path.startswith(p) for p in _PUBLIC_PAID_EXEMPT_PREFIXES):
-        # Allow GET /api/jobs/scraper-config publicly, but gate POST/writes
-        if not (path.startswith("/api/jobs/scraper-config") and request.method != "GET"):
-            return await call_next(request)
+        return await call_next(request)
 
     auth_header = request.headers.get("authorization") or ""
     if not auth_header.lower().startswith("bearer "):
-        # Let the route's own Depends(get_current_user) return 401
+        # Guest (no account): allow public read-only landing preview, otherwise let route return 401
         return await call_next(request)
 
     token = auth_header.split(" ", 1)[1].strip()

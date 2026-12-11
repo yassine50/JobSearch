@@ -45,10 +45,6 @@ function PrivateRoute({ children }) {
   if (!isPro) return <Navigate to="/billing" replace />
   return children
 }
-function AuthOnlyRoute({ children }) {
-  const { isAuth } = useAuth()
-  return isAuth ? children : <Navigate to="/" replace />
-}
 const P = ({ C }) => <PrivateRoute><C /></PrivateRoute>
 
 function AnimatedRoutes() {
@@ -60,9 +56,8 @@ function AnimatedRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes location={location}>
-        {/* Public Landing Page with Live App Test Workbench + Guest Seeker Route */}
+        {/* Public Landing Page with Live App Test Workbench */}
         <Route path="/"                           element={<Login />} />
-        <Route path="/seeker"                     element={<Seeker />} />
         <Route path="/login"                      element={<Login />} />
         <Route path="/ats-resume-checker"         element={<Login />} />
         <Route path="/linkedin-recruiter-posts"   element={<Login />} />
@@ -70,14 +65,15 @@ function AnimatedRoutes() {
         <Route path="/job-application-tracker"    element={<Login />} />
         <Route path="/recruiter-talent-sourcing"  element={<Login />} />
 
-        {/* Authenticated Workspace Routes */}
+        {/* Authenticated Workspace Routes (Paid Pro Required) */}
+        <Route path="/seeker"       element={<P C={Seeker}      />} />
         <Route path="/dashboard"    element={<P C={Dashboard}   />} />
         <Route path="/recruiter"    element={<P C={Recruiter}   />} />
         <Route path="/tracker"      element={<P C={Tracker}     />} />
         <Route path="/coverletter"  element={<P C={CoverLetter} />} />
         <Route path="/cover-letter" element={<P C={CoverLetter} />} />
         <Route path="/email"        element={<P C={EmailHistory}/>} />
-        <Route path="/settings"     element={<AuthOnlyRoute><Settings /></AuthOnlyRoute>} />
+        <Route path="/settings"     element={<P C={Settings}    />} />
         <Route path="/billing"      element={<Billing />} />
         <Route path="/pricing"      element={<Billing />} />
         <Route path="/backoffice"   element={<BackOffice />} />
