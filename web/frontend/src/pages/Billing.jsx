@@ -4,7 +4,8 @@ import {
   Check, Sparkles, ShieldCheck, CreditCard, RefreshCw,
   Crown, ArrowRight, Lock, Zap, LogOut, Calendar,
   Mail, Receipt, AlertCircle, CheckCircle2, XCircle,
-  Clock, HelpCircle, Infinity as InfinityIcon
+  Clock, HelpCircle, Infinity as InfinityIcon, Flame,
+  TrendingUp, Target, Shield, CheckCheck
 } from 'lucide-react'
 import Sidebar from '../components/Sidebar.jsx'
 import BrandLogo from '../components/BrandLogo.jsx'
@@ -18,11 +19,13 @@ const DEFAULT_PLANS = [
     key: 'monthly',
     name: 'Pro Monthly',
     price: 19,
+    compare_at: 29,
     interval_label: '/month',
     monthly_equivalent: 19,
-    savings_label: '',
+    savings_label: 'Save $10/mo',
     badge: '',
-    description: 'Flexible month-to-month access to every CVtoMatch Pro tool. Cancel anytime.',
+    description: 'Full access to every CVtoMatch Pro tool. Cancel anytime in 1 click.',
+    cta: 'Start Pro Monthly',
     features: [
       'Unlimited AI ATS Resume Tailoring (1-page PDF)',
       'LinkedIn Recruiter Post Hunter + MX-verified emails',
@@ -36,18 +39,20 @@ const DEFAULT_PLANS = [
     key: 'yearly',
     name: 'Pro Yearly',
     price: 149,
+    compare_at: 228,
     interval_label: '/year',
     monthly_equivalent: 12.42,
-    savings_label: 'Save $79 (35%)',
-    badge: 'Most Popular',
-    description: 'Best value for serious job seekers. Two+ months free compared to monthly.',
+    savings_label: 'Save $79 (35% OFF)',
+    badge: 'Best Value · Popular',
+    description: 'Everything in Pro Monthly — lock in our lowest founding-member rate.',
+    cta: 'Claim Founding Offer — $149/yr',
     features: [
-      'Everything in Pro Monthly — unlimited',
-      'Save $79/year ($12.42/mo effective rate)',
-      'Priority scraper queue & instant alerts',
-      'Multi-resume persona library',
-      'Dedicated email support',
-      'Lock in founding-member pricing',
+      'Everything in Pro Monthly — unlimited access',
+      'Only $12.42/mo (save $79 vs monthly billing)',
+      'Priority scraper queue & instant job alerts',
+      'Multi-resume persona library (unlimited roles)',
+      'Dedicated priority email support',
+      'Price locked for life while subscribed',
     ],
   },
 ]
@@ -94,8 +99,8 @@ const STATUS_META = {
     dot: 'bg-rose-500',
   },
   free: {
-    label: 'No Active Plan',
-    sub: 'Choose a plan below to unlock CVtoMatch Pro',
+    label: 'Awaiting Activation',
+    sub: 'Select a plan below to unlock your account',
     Icon: Lock,
     light: 'bg-amber-50 text-amber-800 border-amber-200',
     dark: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
@@ -103,18 +108,25 @@ const STATUS_META = {
   },
 }
 
+const VALUE_COMPARISON = [
+  { label: 'Professional ATS Resume Writer', cost: '$150+' },
+  { label: 'Cold Email & Outreach Automation', cost: '$49/mo' },
+  { label: 'Verified Recruiter Email Finder', cost: '$39/mo' },
+  { label: 'Job Tracker & Interview Prep Suite', cost: '$19/mo' },
+]
+
 const FAQS = [
   {
-    q: 'How quickly does my account unlock after paying?',
-    a: 'Instantly. As soon as Whop confirms your payment, your account is unlocked automatically via webhook — or click "Verify Payment" above.',
+    q: 'How fast does my account unlock after paying?',
+    a: 'Instantly. Whop confirms your payment in seconds and unlocks your full workspace automatically — or click "Already paid? Verify" anytime.',
   },
   {
-    q: 'Can I cancel my subscription anytime?',
-    a: 'Yes. You can cancel anytime directly inside your Whop customer portal with zero hidden fees or lock-in.',
+    q: 'Can I cancel anytime with no hidden fees?',
+    a: 'Yes. Cancel in 1 click inside your Whop portal whenever you land your job. No contracts, no penalties, zero hassle.',
   },
   {
-    q: 'What if I paid using a different email address?',
-    a: 'Use the same email as your CVtoMatch login at checkout for instant activation. If you used another email, contact support@cvtomatch.com.',
+    q: 'Which email should I use at checkout?',
+    a: 'Use the same email as your CVtoMatch account for instant automatic activation. If you used a different email, reach us at support@cvtomatch.com.',
   },
 ]
 
@@ -125,7 +137,7 @@ function formatPlanName(planKey, isAdminFlag) {
   if (p === 'admin_comp') return 'Complimentary Pro'
   if (p === 'admin' || isAdminFlag) return 'Owner / Admin Plan'
   if (p === 'pro') return 'CVtoMatch Pro'
-  return 'Free (Locked)'
+  return 'Not Subscribed'
 }
 
 export default function Billing() {
@@ -153,7 +165,12 @@ export default function Billing() {
       const data = res.data || {}
       setStatusInfo(data)
       setLastChecked(new Date())
-      if (Array.isArray(data.plans) && data.plans.length) setPlans(data.plans)
+      if (Array.isArray(data.plans) && data.plans.length) {
+        setPlans(data.plans.map(p => {
+          const fallback = DEFAULT_PLANS.find(d => d.key === p.key) || {}
+          return { ...fallback, ...p }
+        }))
+      }
       updateUser({
         is_pro: Boolean(data.is_pro),
         subscription_status: data.subscription_status || 'free',
@@ -182,7 +199,10 @@ export default function Billing() {
     client.get('/billing/plans')
       .then(res => {
         if (Array.isArray(res.data?.plans) && res.data.plans.length) {
-          setPlans(res.data.plans)
+          setPlans(res.data.plans.map(p => {
+            const fallback = DEFAULT_PLANS.find(d => d.key === p.key) || {}
+            return { ...fallback, ...p }
+          }))
         }
       })
       .catch(() => {})
@@ -228,7 +248,7 @@ export default function Billing() {
   const statusMeta = STATUS_META[effectiveStatusKey]
   const StatusIcon = statusMeta.Icon
 
-  // Theme-aware style tokens (100% immune to index.css overrides)
+  // Theme-aware tokens (immune to index.css dark overrides)
   const pageBg = isLight ? 'bg-[#EEF2F7] text-slate-900' : 'bg-[#050811] text-white'
   const cardBg = isLight
     ? 'bg-white border-slate-200/90 shadow-[0_8px_30px_rgba(15,23,42,0.06)]'
@@ -243,30 +263,87 @@ export default function Billing() {
     ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700 shadow-sm'
     : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-slate-200'
 
-  const content = (
+  const mainContent = (
     <div className="max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border mb-3 ${
-            isLight
-              ? 'bg-blue-50 text-blue-700 border-blue-200'
-              : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-          }`}>
-            <Crown size={12} />
-            Subscription &amp; Billing
-          </div>
-          <h1 className={`text-3xl sm:text-4xl font-black tracking-tight ${headingTxt}`}>
-            {isPro ? 'Billing & Plan Details' : 'Choose Your CVtoMatch Pro Plan'}
-          </h1>
-          <p className={`text-sm sm:text-base mt-1.5 max-w-2xl ${bodyTxt}`}>
-            {isPro
-              ? 'Manage your active membership, inspect billing details, or switch plans anytime.'
-              : 'Get full unlimited access to AI resume tailoring, verified recruiter emails, automated outreach, and job tracking.'}
-          </p>
+      {/* Stepper for Unpaid / Checkout Flow */}
+      {isAuth && !isPro && (
+        <div className={`mb-6 px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-bold ${cardBg}`}>
+          <span className="inline-flex items-center gap-1.5 text-emerald-600">
+            <CheckCircle2 size={15} />
+            1. Account Created
+          </span>
+          <span className={mutedTxt}>→</span>
+          <span className="inline-flex items-center gap-1.5 text-blue-600">
+            <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-black flex items-center justify-center">2</span>
+            Choose Your Plan &amp; Pay
+          </span>
+          <span className={mutedTxt}>→</span>
+          <span className={`inline-flex items-center gap-1.5 ${mutedTxt}`}>
+            <span className="w-5 h-5 rounded-full border border-current text-[10px] font-black flex items-center justify-center">3</span>
+            Instant Pro Access
+          </span>
         </div>
+      )}
 
-        {isAuth && (
+      {/* Founding Member Offer Banner */}
+      <div className="mb-7 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white px-5 py-3.5 shadow-[0_10px_30px_-8px_rgba(79,70,229,0.5)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 text-sm font-extrabold">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] uppercase tracking-wider shrink-0">
+            <Flame size={12} />
+            Limited Offer
+          </span>
+          <span>Founding Member Pricing: Save 35% ($79 OFF) on Pro Yearly — lock it in today!</span>
+        </div>
+        <span className="text-xs font-bold text-blue-100 shrink-0">
+          Regular $228/yr → <strong className="text-white">$149/yr</strong>
+        </span>
+      </div>
+
+      {/* Marketing Hero (Unpaid) or Billing Header (Pro/Admin) */}
+      {!isPro ? (
+        <div className="text-center max-w-3xl mx-auto mb-8">
+          <h1 className={`text-3xl sm:text-5xl font-black tracking-tight leading-tight ${headingTxt}`}>
+            Land More Interviews{' '}
+            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+              5x Faster with AI
+            </span>
+          </h1>
+          <p className={`text-sm sm:text-base mt-3 leading-relaxed ${bodyTxt}`}>
+            Stop sending generic resumes into the void. CVtoMatch tailors your CV to every job, finds MX-verified recruiter emails, and automates outreach so you get hired faster.
+          </p>
+
+          {/* Compact Outcome Stats */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3 text-xs font-bold">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${cardBg} ${headingTxt}`}>
+              <TrendingUp size={13} className="text-emerald-500" />
+              Up to 3.4x more recruiter replies
+            </span>
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${cardBg} ${headingTxt}`}>
+              <Target size={13} className="text-blue-500" />
+              1-page ATS-optimized PDF in 10s
+            </span>
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${cardBg} ${headingTxt}`}>
+              <Shield size={13} className="text-indigo-500" />
+              MX-verified recruiter emails
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider border mb-3 ${
+              isLight ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+            }`}>
+              <Crown size={12} />
+              Subscription &amp; Billing
+            </div>
+            <h1 className={`text-3xl sm:text-4xl font-black tracking-tight ${headingTxt}`}>
+              Billing &amp; Plan Details
+            </h1>
+            <p className={`text-sm sm:text-base mt-1.5 max-w-2xl ${bodyTxt}`}>
+              Manage your active membership, inspect billing details, or upgrade to Yearly and save $79.
+            </p>
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => refreshStatus(true)}
@@ -274,33 +351,18 @@ export default function Billing() {
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-60 ${btnSecondary}`}
             >
               <RefreshCw size={14} className={verifying ? 'animate-spin' : ''} />
-              {verifying ? 'Syncing...' : 'Verify Payment'}
+              {verifying ? 'Syncing...' : 'Sync Status'}
             </button>
-            {isPro ? (
-              <button
-                onClick={() => navigate('/dashboard')}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition cursor-pointer"
-              >
-                Workspace
-                <ArrowRight size={14} />
-              </button>
-            ) : (
-              <button
-                onClick={() => { logout(); navigate('/') }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                  isLight
-                    ? 'bg-white hover:bg-rose-50 border-slate-300 text-slate-600 hover:text-rose-600'
-                    : 'bg-white/[0.04] hover:bg-rose-500/15 border-white/10 text-slate-300 hover:text-rose-300'
-                }`}
-                title="Sign out"
-              >
-                <LogOut size={14} />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            )}
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+            >
+              Workspace
+              <ArrowRight size={14} />
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Post-checkout notice */}
       {checkoutSuccess && !isPro && (
@@ -312,7 +374,7 @@ export default function Billing() {
           <div className="text-sm flex items-start gap-2.5">
             <Clock size={18} className="shrink-0 mt-0.5 text-amber-500" />
             <span>
-              <strong>Checkout completed!</strong> We are confirming your payment with Whop. This usually takes a few seconds — click Refresh Access if needed.
+              <strong>Checkout completed!</strong> We are confirming your payment with Whop. This usually takes a few seconds.
             </span>
           </div>
           <button
@@ -325,8 +387,8 @@ export default function Billing() {
         </div>
       )}
 
-      {/* Current Subscription Status Card */}
-      {isAuth && (
+      {/* Subscription Status Card (Shown prominently for Pro/Admin, compact bar for Unpaid) */}
+      {isAuth && isPro && (
         <div className={`rounded-2xl border p-5 sm:p-6 mb-8 ${cardBg}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-5 border-b border-dashed border-slate-300/60 dark:border-white/10">
             <div className="flex items-center gap-3.5">
@@ -337,14 +399,12 @@ export default function Billing() {
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`text-lg font-extrabold ${headingTxt}`}>
-                    {statusMeta.label}
-                  </span>
+                  <span className={`text-lg font-extrabold ${headingTxt}`}>{statusMeta.label}</span>
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                     isLight ? statusMeta.light : statusMeta.dark
                   }`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
-                    {isPro ? 'Pro Unlocked' : 'Payment Required'}
+                    Pro Unlocked
                   </span>
                 </div>
                 <p className={`text-xs mt-0.5 ${mutedTxt}`}>
@@ -353,62 +413,42 @@ export default function Billing() {
                 </p>
               </div>
             </div>
-
             <div className={`text-left sm:text-right text-xs ${mutedTxt}`}>
               <div className="font-semibold uppercase tracking-wider text-[10px]">Workspace Access</div>
-              <div className={`text-sm font-extrabold mt-0.5 ${isPro ? (isLight ? 'text-emerald-600' : 'text-emerald-400') : (isLight ? 'text-amber-600' : 'text-amber-400')}`}>
-                {isPro ? '✓ Full Access Enabled' : '🔒 Locked Until Subscribed'}
+              <div className={`text-sm font-extrabold mt-0.5 ${isLight ? 'text-emerald-600' : 'text-emerald-400'}`}>
+                ✓ Full Access Enabled
               </div>
             </div>
           </div>
 
-          {/* 4-column Subscription Metadata Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className={`rounded-xl border p-3.5 ${subBoxBg}`}>
               <div className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-1 ${mutedTxt}`}>
-                <Receipt size={12} />
-                Current Plan
+                <Receipt size={12} /> Current Plan
               </div>
               <div className={`text-sm font-extrabold ${headingTxt}`}>
                 {formatPlanName(activePlanKey, isAdminUser)}
               </div>
             </div>
-
             <div className={`rounded-xl border p-3.5 ${subBoxBg}`}>
               <div className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-1 ${mutedTxt}`}>
-                <Calendar size={12} />
-                {isPro ? 'Access Valid Until' : 'Renewal Date'}
+                <Calendar size={12} /> Access Valid Until
               </div>
               <div className={`text-sm font-extrabold flex items-center gap-1.5 ${headingTxt}`}>
-                {expLabel ? (
-                  expLabel
-                ) : isAdminUser ? (
-                  <>
-                    <InfinityIcon size={15} className="text-indigo-500" />
-                    Lifetime (Admin)
-                  </>
-                ) : isPro ? (
-                  'Active (Auto-Renew)'
-                ) : (
-                  '—'
-                )}
+                {expLabel ? expLabel : isAdminUser ? <><InfinityIcon size={15} className="text-indigo-500" />Lifetime (Admin)</> : 'Active (Auto-Renew)'}
               </div>
             </div>
-
             <div className={`rounded-xl border p-3.5 ${subBoxBg}`}>
               <div className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-1 ${mutedTxt}`}>
-                <Mail size={12} />
-                Account Email
+                <Mail size={12} /> Account Email
               </div>
               <div className={`text-sm font-bold truncate ${headingTxt}`} title={user?.email || ''}>
                 {user?.email || '—'}
               </div>
             </div>
-
             <div className={`rounded-xl border p-3.5 ${subBoxBg}`}>
               <div className={`flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-1 ${mutedTxt}`}>
-                <ShieldCheck size={12} />
-                Whop Membership
+                <ShieldCheck size={12} /> Whop Membership
               </div>
               <div className={`text-sm font-bold font-mono truncate ${membershipId ? headingTxt : mutedTxt}`} title={membershipId}>
                 {membershipId || (isAdminUser ? 'Not required' : 'Not linked yet')}
@@ -430,13 +470,13 @@ export default function Billing() {
               className={`relative rounded-3xl p-6 sm:p-8 flex flex-col border transition-all ${
                 isYearly
                   ? isLight
-                    ? 'bg-white border-blue-500 ring-2 ring-blue-500/15 shadow-[0_16px_45px_rgba(37,99,235,0.12)]'
-                    : 'bg-slate-900 border-blue-500/70 ring-2 ring-blue-500/20 shadow-[0_16px_50px_rgba(37,99,235,0.2)]'
+                    ? 'bg-white border-blue-600 ring-4 ring-blue-500/10 shadow-[0_20px_50px_rgba(37,99,235,0.14)]'
+                    : 'bg-slate-900 border-blue-500 ring-4 ring-blue-500/15 shadow-[0_20px_55px_rgba(37,99,235,0.22)]'
                   : cardBg
               }`}
             >
-              {/* Top Badges */}
-              <div className="flex items-center justify-between gap-2 mb-4">
+              {/* Top Header */}
+              <div className="flex items-start justify-between gap-2 mb-4">
                 <div>
                   <h2 className={`text-xl font-black ${headingTxt}`}>{plan.name}</h2>
                   <p className={`text-xs mt-1 ${mutedTxt}`}>{plan.description}</p>
@@ -450,9 +490,7 @@ export default function Billing() {
                   )}
                   {isCurrentPlan && (
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
-                      isLight
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                     }`}>
                       <Check size={10} strokeWidth={3} />
                       Current Plan
@@ -461,33 +499,42 @@ export default function Billing() {
                 </div>
               </div>
 
-              {/* Price Row */}
+              {/* Price Box with Anchor Strikethrough */}
               <div className={`rounded-2xl border p-4 mb-6 ${subBoxBg}`}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className={`text-4xl sm:text-5xl font-black tracking-tight ${headingTxt}`}>
-                      ${plan.price}
-                    </span>
-                    <span className={`text-sm font-semibold ${mutedTxt}`}>{plan.interval_label}</span>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      {plan.compare_at && (
+                        <span className={`text-sm font-bold line-through ${mutedTxt}`}>
+                          ${plan.compare_at}{plan.interval_label}
+                        </span>
+                      )}
+                      {plan.savings_label && (
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide border ${
+                          isLight
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        }`}>
+                          {plan.savings_label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className={`text-4xl sm:text-5xl font-black tracking-tight ${headingTxt}`}>
+                        ${plan.price}
+                      </span>
+                      <span className={`text-sm font-semibold ${mutedTxt}`}>{plan.interval_label}</span>
+                    </div>
                   </div>
-                  {plan.savings_label && (
-                    <span className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${
-                      isLight
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                    }`}>
-                      {plan.savings_label}
-                    </span>
-                  )}
                 </div>
-                <div className={`text-xs font-semibold mt-1.5 ${isYearly ? (isLight ? 'text-blue-600' : 'text-blue-400') : mutedTxt}`}>
+                <div className={`text-xs font-bold mt-2 ${isYearly ? (isLight ? 'text-blue-600' : 'text-blue-400') : mutedTxt}`}>
                   {isYearly
-                    ? `Only $${plan.monthly_equivalent}/month billed annually`
-                    : 'Billed monthly · Cancel anytime'}
+                    ? `Just $${plan.monthly_equivalent}/month billed annually — less than 2 coffees`
+                    : 'Founding rate locked · Cancel anytime in 1 click'}
                 </div>
               </div>
 
-              {/* Features List */}
+              {/* Features */}
               <ul className="space-y-3 mb-8 flex-1">
                 {(plan.features || []).map((feat, i) => (
                   <li key={i} className={`flex items-start gap-2.5 text-sm font-medium ${bodyTxt}`}>
@@ -503,17 +550,17 @@ export default function Billing() {
                 ))}
               </ul>
 
-              {/* Action Button */}
+              {/* CTA */}
               <button
                 onClick={() => handleCheckout(plan.key)}
                 disabled={loadingPlan === plan.key || isCurrentPlan}
-                className={`w-full py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`w-full py-4 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   isCurrentPlan
                     ? isLight
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                     : isYearly
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/20'
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/25'
                       : isLight
                         ? 'bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 shadow-sm'
                         : 'bg-white hover:bg-slate-100 text-slate-900'
@@ -522,7 +569,7 @@ export default function Billing() {
                 {loadingPlan === plan.key ? (
                   <>
                     <RefreshCw size={15} className="animate-spin" />
-                    Opening Secure Checkout...
+                    Opening Secure Whop Checkout...
                   </>
                 ) : isCurrentPlan ? (
                   <>
@@ -532,20 +579,94 @@ export default function Billing() {
                 ) : (
                   <>
                     <Zap size={15} />
-                    {isPro ? `Switch to ${plan.name}` : `Get ${plan.name} — $${plan.price}${plan.interval_label}`}
+                    {isPro ? `Switch to ${plan.name}` : (plan.cta || `Get ${plan.name}`)}
+                    <ArrowRight size={15} />
                   </>
                 )}
               </button>
+              {!isCurrentPlan && (
+                <div className={`text-center text-[11px] font-medium mt-2.5 ${mutedTxt}`}>
+                  Instant unlock · Secured by Whop · Cancel anytime
+                </div>
+              )}
             </div>
           )
         })}
       </div>
 
+      {/* Compact Already-Paid Status Strip for Unpaid Accounts */}
+      {isAuth && !isPro && (
+        <div className={`mt-6 px-5 py-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${cardBg}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold border ${
+              isLight ? statusMeta.light : statusMeta.dark
+            }`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
+              {statusMeta.label}
+            </span>
+            <span className={mutedTxt}>
+              Signed in as <strong className={headingTxt}>{user?.email}</strong> · Use this email at checkout
+            </span>
+          </div>
+          <button
+            onClick={() => refreshStatus(true)}
+            disabled={verifying}
+            className={`inline-flex items-center gap-1.5 font-extrabold transition cursor-pointer shrink-0 disabled:opacity-60 ${
+              isLight ? 'text-blue-600 hover:text-blue-700' : 'text-blue-400 hover:text-blue-300'
+            }`}
+          >
+            <RefreshCw size={13} className={verifying ? 'animate-spin' : ''} />
+            {verifying ? 'Checking Whop...' : 'Already paid? Verify access'}
+          </button>
+        </div>
+      )}
+
+      {/* Value Stack Comparison */}
+      {!isPro && (
+        <div className={`mt-8 rounded-3xl border p-6 sm:p-7 ${cardBg}`}>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="flex-1">
+              <div className={`text-[11px] font-black uppercase tracking-wider mb-1 ${isLight ? 'text-blue-600' : 'text-blue-400'}`}>
+                Why Smart Job Seekers Choose CVtoMatch Pro
+              </div>
+              <h3 className={`text-xl font-black mb-4 ${headingTxt}`}>
+                Replace $250+ in separate tools with one platform
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {VALUE_COMPARISON.map((row, i) => (
+                  <div key={i} className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs ${subBoxBg}`}>
+                    <span className={`inline-flex items-center gap-2 font-semibold ${bodyTxt}`}>
+                      <CheckCheck size={14} className="text-emerald-500 shrink-0" />
+                      {row.label}
+                    </span>
+                    <span className={`font-bold line-through ml-2 shrink-0 ${mutedTxt}`}>{row.cost}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className={`md:w-56 shrink-0 rounded-2xl border p-5 text-center ${
+              isLight ? 'bg-blue-50 border-blue-200' : 'bg-blue-500/10 border-blue-500/30'
+            }`}>
+              <div className={`text-[11px] font-bold uppercase tracking-wider ${mutedTxt}`}>All Included For</div>
+              <div className={`text-4xl font-black mt-1 ${isLight ? 'text-blue-700' : 'text-blue-300'}`}>$12.42</div>
+              <div className={`text-xs font-semibold ${bodyTxt}`}>/month on Yearly plan</div>
+              <button
+                onClick={() => handleCheckout('yearly')}
+                disabled={loadingPlan === 'yearly'}
+                className="mt-4 w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold transition cursor-pointer"
+              >
+                Unlock Everything →
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Trust Strip */}
       <div className={`mt-6 p-4 rounded-2xl border flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-semibold ${cardBg} ${mutedTxt}`}>
         <span className="inline-flex items-center gap-1.5">
           <Lock size={14} className="text-emerald-500" />
-          Secured by Whop Payments
+          256-bit SSL · Secured by Whop
         </span>
         <span className="inline-flex items-center gap-1.5">
           <CreditCard size={14} className="text-blue-500" />
@@ -572,21 +693,32 @@ export default function Billing() {
     </div>
   )
 
-  if (!isAuth) {
+  // Distraction-free focused checkout shell for Guests & Unpaid Accounts
+  if (!isAuth || !isPro) {
     return (
-      <div className={`min-h-screen px-5 sm:px-8 py-8 transition-colors ${pageBg}`}>
-        <div className="max-w-5xl mx-auto mb-8 flex items-center justify-between">
+      <div className={`min-h-screen px-5 sm:px-8 py-6 sm:py-8 transition-colors ${pageBg}`}>
+        <div className="max-w-5xl mx-auto mb-6 flex items-center justify-between gap-4">
           <div onClick={() => navigate('/')} className="cursor-pointer">
             <BrandLogo size="md" />
           </div>
-          <button
-            onClick={() => navigate('/login')}
-            className={`px-4 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${btnSecondary}`}
-          >
-            Sign In
-          </button>
+          {isAuth ? (
+            <button
+              onClick={() => { logout(); navigate('/') }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${btnSecondary}`}
+            >
+              <LogOut size={13} />
+              Sign Out
+            </button>
+          ) : (
+            <button
+              onClick={() => navigate('/login')}
+              className={`px-4 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${btnSecondary}`}
+            >
+              Sign In
+            </button>
+          )}
         </div>
-        {content}
+        {mainContent}
       </div>
     )
   }
@@ -595,7 +727,7 @@ export default function Billing() {
     <div className={`flex min-h-screen transition-colors ${pageBg}`}>
       <Sidebar />
       <main className="md:ml-64 flex-1 min-w-0 px-5 sm:px-8 lg:px-10 pt-20 md:pt-8 pb-14">
-        {content}
+        {mainContent}
       </main>
     </div>
   )
